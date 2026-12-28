@@ -55,7 +55,7 @@ function getCookie(req: Request, name: string): string | undefined {
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
-  configureSupabaseTokenProvider(getSupabaseRequestToken);
+  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ACCESS_TOKEN || null);
   app.use((req: Request, _res: Response, next) => {
     const authorization = req.headers.authorization || '';
     const token = authorization.replace(/^Bearer\s+/i, '').trim() || null;
