@@ -10,8 +10,8 @@ import {
   AcademyNotificationEvent,
 } from '../types/academy';
 import { safeApiFetch } from '../lib/apiClient';
-import { db } from '../lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { db } from "../lib/supabaseRecords";
+import { collection, getDocs } from "../lib/supabaseRecords";
 
 interface AcademyContextType {
   courses: Course[];
@@ -131,7 +131,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return resAny.categories;
       }
 
-      // Direct Firestore fallback
+      // Direct Supabase fallback
       if (db) {
         const snap = await getDocs(collection(db, 'courseCategories')).catch(() => null);
         if (snap && !snap.empty) {
@@ -183,7 +183,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return resAny.courses;
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const snap = await getDocs(collection(db, 'courses')).catch(() => null);
           if (snap && !snap.empty) {

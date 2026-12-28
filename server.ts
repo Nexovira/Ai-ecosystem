@@ -2,8 +2,9 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { db } from './src/lib/firebase';
-import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db, configureSupabaseTokenProvider, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './src/lib/supabaseRecords';
+import { withSupabaseRequestToken, getSupabaseRequestToken } from './src/server/supabaseRequestContext';
+import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from './src/lib/supabaseRecords';
 import { commerceService } from './src/server/commerceService';
 import { servicesService } from './src/server/servicesService';
 import { academyService } from './src/server/academyService';
@@ -54,6 +55,12 @@ function getCookie(req: Request, name: string): string | undefined {
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
+  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ACCESS_TOKEN || null);
+  app.use((req: Request, _res: Response, next) => {
+    const authorization = req.headers.authorization || '';
+    const token = authorization.replace(/^Bearer\s+/i, '').trim() || null;
+    withSupabaseRequestToken(token, next);
+  });
 
   // Middleware to preserve raw body for Webhook HMAC validation
   app.use(
@@ -91,12 +98,14 @@ export async function createApp(): Promise<express.Express> {
 
   app.use((req: Request, res: Response, next) => {
     const origin = req.headers.origin;
-    if (origin && isAuthorizedOrigin(origin)) {
+    if (origin && !isAuthorizedOrigin(origin)) {
+      res.status(403).json({ success: false, error: 'Origin is not allowed.' });
+      return;
+    }
+    if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
-    } else if (origin) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
@@ -114,6 +123,54 @@ export async function createApp(): Promise<express.Express> {
 
   // Rate Limiting on API endpoints
   app.use('/api', rateLimitMiddleware(apiRateLimiter));
+
+  // Never trust identity or role headers supplied by the browser. Verify every API bearer token
+  // before exposing identity to route handlers, including legacy management endpoints.
+  app.use('/api', async (req: Request, res: Response, next) => {
+    delete req.headers['x-user-id'];
+    delete req.headers['x-user-email'];
+    delete req.headers['x-user-role'];
+    delete req.headers['x-user-name'];
+
+    const authorization = req.headers.authorization || '';
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    const token = tokenMatch?.[1]?.trim();
+    if (!token) return next();
+
+    try {
+      const userResponse = await fetch(SUPABASE_URL + '/auth/v1/user', {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
+      });
+      if (!userResponse.ok) return res.status(401).json({ success: false, error: 'Invalid or expired session.' });
+      const authUser = await userResponse.json() as { id?: string; email?: string };
+      if (!authUser.id) return res.status(401).json({ success: false, error: 'Invalid session identity.' });
+
+      req.headers['x-user-id'] = authUser.id;
+      req.headers['x-user-email'] = authUser.email || '';
+
+      const roleResponse = await fetch(
+        SUPABASE_URL + '/rest/v1/nexovira_user_roles?select=role&user_id=eq.' + encodeURIComponent(authUser.id),
+        { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token } },
+      );
+      if (!roleResponse.ok) {
+        console.warn('Could not resolve Supabase role for authenticated API request:', roleResponse.status);
+        req.headers['x-user-role'] = '';
+        return next();
+      }
+
+      const roleRows = await roleResponse.json() as Array<{ role?: string }>;
+      const roleMap: Record<string, string> = {
+        super_admin: 'SUPER_ADMIN', platform_admin: 'ADMIN', content_manager: 'CONTENT_MANAGER',
+        catalog_manager: 'OPERATIONS', academy_manager: 'OPERATIONS', finance_manager: 'FINANCE',
+        support_agent: 'SUPPORT', marketing_manager: 'MODERATOR', analyst: 'STAFF',
+      };
+      req.headers['x-user-role'] = roleMap[roleRows[0]?.role || ''] || 'CUSTOMER';
+      return next();
+    } catch (error) {
+      console.error('Supabase API authentication failed:', error);
+      return res.status(503).json({ success: false, error: 'Could not verify your session. Please try again.' });
+    }
+  });
 
   // High-sensitivity rate limits on financial & management mutations
   app.use('/api/checkout', rateLimitMiddleware(sensitiveActionLimiter));
@@ -339,8 +396,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
-      const isOwner = trustedAdminEmails.includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
       if (!isOwner && !isRoleAuthorized) {
@@ -365,8 +421,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
-      const isOwner = trustedAdminEmails.includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
       if (!isOwner && !isRoleAuthorized) {
@@ -789,7 +844,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -812,7 +867,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
 
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
@@ -839,7 +894,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -876,7 +931,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management role required.' });
       }
@@ -902,7 +957,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Admin role required.' });
       }
@@ -1878,7 +1933,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.post('/api/affiliates/management/applications/:applicationId/review', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const reviewedBy = (req.headers['x-user-email'] as string) || 'nexoviratech@gmail.com';
+      const reviewedBy = (req.headers['x-user-email'] as string) || 'system';
       const { applicationId } = req.params;
       const { status, reviewNotes } = req.body;
 
@@ -2433,25 +2488,13 @@ Respond with a strictly valid JSON object matching this schema:
     res: Response,
     requiredPermission?: ManagementPermission
   ): { userId: string; userRole: ManagementRole; userEmail: string } | null {
-    // Only accept authentication from secure request headers (never query string parameters)
+    // Identity and role headers are set only by the Supabase JWT verification middleware above.
     const userId = req.headers['x-user-id'] as string;
-    let userRole = (req.headers['x-user-role'] as string) || '';
+    const userRole = (req.headers['x-user-role'] as string) || '';
     const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
-
-    // Platform owner safety: ensure primary administrator emails resolve to SUPER_ADMIN even if client profile is hydrating
-    const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
-    if (trustedAdminEmails.includes(userEmail) && (!userRole || !isManagementRole(userRole))) {
-      userRole = 'SUPER_ADMIN';
-    }
 
     if (!userId || !isValidIdentifier(userId) || !userEmail || !isManagementRole(userRole)) {
       res.status(403).json({ success: false, error: 'Forbidden: Management authorization required.' });
-      return null;
-    }
-
-    // Strict privilege verification: prevent ordinary users from escalating to SUPER_ADMIN/ADMIN via header manipulation
-    if (['SUPER_ADMIN', 'ADMIN'].includes(userRole) && !trustedAdminEmails.includes(userEmail)) {
-      res.status(403).json({ success: false, error: 'Forbidden: Unverified administrator credentials.' });
       return null;
     }
 
@@ -2466,94 +2509,21 @@ Respond with a strictly valid JSON object matching this schema:
     return { userId, userRole: userRole as ManagementRole, userEmail };
   }
 
-  // Rate limiting tracker for administrator bootstrap requests (Max 3 attempts per 15 minutes)
-  const adminBootstrapAttempts = new Map<string, { count: number; firstAttempt: number }>();
-
-
-
   /**
    * POST /api/auth/bootstrap-first-admin
-   * Secure, rate-limited administrator setup flow.
-   * Dispatches an official Firebase password setup / reset email to the authorized owner.
+   * Legacy endpoint retained for compatibility. Supabase assigns the first Super Admin
+   * through the database bootstrap migration; no client-triggered administrator bootstrap exists.
    */
-  app.post('/api/auth/bootstrap-first-admin', async (req: Request, res: Response) => {
-    try {
-      const clientIp = req.ip || req.socket?.remoteAddress || 'unknown-client';
-      const now = Date.now();
-      const windowMs = 15 * 60 * 1000; // 15 minutes
-
-      // Enforce Rate Limiting & Anti-Exploitation
-      const currentAttempt = adminBootstrapAttempts.get(clientIp);
-      if (currentAttempt) {
-        if (now - currentAttempt.firstAttempt < windowMs) {
-          if (currentAttempt.count >= 3) {
-            return res.status(429).json({
-              success: false,
-              error: 'Rate limit exceeded: Too many administrator bootstrap attempts. Please wait 15 minutes before retrying.',
-            });
-          }
-          currentAttempt.count += 1;
-        } else {
-          adminBootstrapAttempts.set(clientIp, { count: 1, firstAttempt: now });
-        }
-      } else {
-        adminBootstrapAttempts.set(clientIp, { count: 1, firstAttempt: now });
-      }
-
-      const { email } = req.body;
-      const targetEmail = (email && typeof email === 'string') ? email.trim().toLowerCase() : 'nexoviratech@gmail.com';
-      const authorizedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
-
-      if (!authorizedAdminEmails.includes(targetEmail)) {
-        return res.status(403).json({
-          success: false,
-          error: 'Forbidden: Only authorized platform owner emails can initiate administrator bootstrap.',
-        });
-      }
-
-      // Check Firebase config API key
-      const apiKey = process.env.VITE_FIREBASE_API_KEY || 'AIzaSyBz7K59tDvfBlCsHFVH-p0a80Q5aMyXzaM';
-      const oobRes = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requestType: 'PASSWORD_RESET',
-            email: targetEmail,
-          }),
-        }
-      );
-
-      const oobData = await oobRes.json() as { error?: { message?: string } };
-      if (!oobRes.ok) {
-        console.error('Firebase Identity Toolkit error:', oobData);
-        return res.status(400).json({
-          success: false,
-          error: oobData.error?.message || 'Failed to dispatch password setup instructions.',
-        });
-      }
-
-      await managementService.recordAuditLog({
-        actorId: 'system-bootstrap',
-        actorEmail: targetEmail,
-        actorRole: 'SUPER_ADMIN',
-        action: 'ADMIN_BOOTSTRAP_DISPATCHED' as any,
-        targetType: 'ADMIN_ACCOUNT',
-        targetId: targetEmail,
-        newState: { email: targetEmail, status: 'SETUP_LINK_SENT' },
-        reason: 'Authorized administrator credential setup dispatched via email link',
-      });
-
-      return res.json({
-        success: true,
-        email: targetEmail,
-        message: `Password setup email successfully dispatched to ${targetEmail}. Please check your inbox to set your secure password.`,
-      });
-    } catch (err: unknown) {
-      console.error('Error in bootstrap-first-admin:', err);
-      return res.status(500).json({ success: false, error: 'Internal administrator bootstrap error' });
+  app.post('/api/auth/bootstrap-first-admin', (req: Request, res: Response) => {
+    const authResult = requireManagementAuth(req, res);
+    if (!authResult) return;
+    if (authResult.userRole !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, error: 'Only the existing Super Admin can manage platform access.' });
     }
+    return res.status(409).json({
+      success: false,
+      error: 'The first Super Admin is assigned automatically by Supabase. Use Team & Permissions to invite additional administrators.',
+    });
   });
 
   /**
@@ -2947,8 +2917,8 @@ Respond with a strictly valid JSON object matching this schema:
       const search = (req.query.search as string) || '';
       const status = (req.query.status as string) || 'ALL';
 
-      const { db } = await import('./src/lib/firebase');
-      const { getDocs, collection } = await import('firebase/firestore');
+      const { db } = await import('./src/lib/supabaseRecords');
+      const { getDocs, collection } = await import('./src/lib/supabaseRecords');
 
       // 1. Fetch official and verified seller profiles
       const sSnap = await getDocs(collection(db, 'sellers')).catch(() => null);
@@ -3017,8 +2987,8 @@ Respond with a strictly valid JSON object matching this schema:
       const { sellerId } = req.params;
       const { status, notes } = req.body;
 
-      const { db } = await import('./src/lib/firebase');
-      const { doc, getDoc, setDoc, updateDoc } = await import('firebase/firestore');
+      const { db } = await import('./src/lib/supabaseRecords');
+      const { doc, getDoc, setDoc, updateDoc } = await import('./src/lib/supabaseRecords');
 
       const targetUserId = sellerId.replace(/^seller-/, '');
       const now = new Date().toISOString();
@@ -3172,7 +3142,7 @@ Respond with a strictly valid JSON object matching this schema:
 
   /**
    * POST /api/management/products
-   * Create or update a marketplace catalog product with Firestore persistence.
+   * Create or update a marketplace catalog product with Supabase persistence.
    */
   app.post(['/api/management/products', '/management/products'], async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
@@ -4213,12 +4183,10 @@ Respond with a strictly valid JSON object matching this schema:
       });
 
       // If an external deliverable URL is designated (e.g. Google Drive, Cloudinary Raw, Dropbox), redirect authorized user
-      if (
-        deliverable.product.externalFileUrl &&
-        (deliverable.product.externalFileUrl.startsWith('https://') ||
-          deliverable.product.externalFileUrl.startsWith('http://'))
-      ) {
-        return res.redirect(deliverable.product.externalFileUrl);
+      const accessUrl = deliverable.product.externalFileUrl ||
+        deliverable.product.externalReadingUrl || deliverable.product.publuuUrl;
+      if (accessUrl && accessUrl.startsWith('https://')) {
+        return res.redirect(accessUrl);
       }
 
       res.setHeader('Content-Type', deliverable.mimeType);
@@ -6042,14 +6010,14 @@ Respond with a strictly valid JSON object matching this schema:
 
   /**
    * Deep Diagnostics Probe
-   * Inspects Firestore read/write, Wallet subsystem, Commerce/Catalog subsystem, and Affiliate readiness.
+   * Inspects Supabase read/write, Wallet subsystem, Commerce/Catalog subsystem, and Affiliate readiness.
    * Completely safe and non-destructive; never returns secret credentials or API keys.
    */
   app.get('/api/health/deep', async (_req: Request, res: Response) => {
     const startTime = Date.now();
     const checks: Record<string, { status: 'HEALTHY' | 'DEGRADED' | 'DOWN'; latencyMs?: number; message?: string }> = {};
 
-    // 1. Firestore Read/Write verification
+    // 1. Supabase Read/Write verification
     try {
       const fsStart = Date.now();
       const probeDocRef = doc(db, 'system', 'healthcheck');
@@ -6059,16 +6027,16 @@ Respond with a strictly valid JSON object matching this schema:
         status: 'OPERATIONAL'
       }, { merge: true });
       const probeSnap = await getDoc(probeDocRef);
-      checks.firestore = {
+      checks.supabase = {
         status: probeSnap.exists() ? 'HEALTHY' : 'DEGRADED',
         latencyMs: Date.now() - fsStart,
-        message: 'Firestore connection and read/write verified on authoritative database',
+        message: 'Supabase connection and read/write verified on authoritative database',
       };
     } catch (err: unknown) {
-      checks.firestore = {
+      checks.supabase = {
         status: 'DOWN',
         latencyMs: Date.now() - startTime,
-        message: err instanceof Error ? err.message : 'Firestore probe failed',
+        message: err instanceof Error ? err.message : 'Supabase probe failed',
       };
     }
 

@@ -167,6 +167,7 @@ export interface UpdateDigitalProductInput {
   description?: string;
   categorySlug?: string;
   price?: number;
+  isFree?: boolean;
   productType?: DigitalProductType;
   coverImage?: string;
   publuuUrl?: string;

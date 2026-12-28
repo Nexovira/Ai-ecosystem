@@ -278,7 +278,7 @@ export const AccountProfilePage: React.FC = () => {
                   )}
                 </div>
                 <span className="text-[10px] text-[#CCD2D9]/60 block">
-                  Roles are enforced server-authoritatively by Firebase rules.
+                  Roles are enforced server-authoritatively by Supabase rules.
                 </span>
               </div>
 

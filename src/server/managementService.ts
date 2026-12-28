@@ -9,9 +9,9 @@ import {
   query,
   where,
   orderBy,
-  limit as firestoreLimit,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+  limit as supabaseLimit,
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import {
   ManagementAuditRecord,
   ManagementDashboardMetrics,
@@ -265,8 +265,8 @@ export class ManagementService {
   }
 
   /**
-   * Helper to retrieve all user profiles from Firestore single source of truth.
-   * Guarantees unique user identities with Firebase UID as the authoritative key.
+   * Helper to retrieve all user profiles from Supabase single source of truth.
+   * Guarantees unique user identities with Supabase UID as the authoritative key.
    */
   async getAllUsers(): Promise<UserProfile[]> {
     const list: UserProfile[] = [];
@@ -290,10 +290,10 @@ export class ManagementService {
         });
       }
     } catch (err) {
-      console.warn('Firestore getAllUsers fetch note:', err);
+      console.warn('Supabase getAllUsers fetch note:', err);
     }
 
-    // Include cached profiles if any are missing from Firestore query
+    // Include cached profiles if any are missing from Supabase query
     for (const cached of this.usersCache) {
       if (!seenUids.has(cached.userId)) {
         seenUids.add(cached.userId);
@@ -574,7 +574,7 @@ export class ManagementService {
     if (!email || !email.trim()) return null;
     const cleanEmail = email.trim().toLowerCase();
 
-    // Query Firestore users collection for matching email
+    // Query Supabase users collection for matching email
     const usersRef = collection(db, 'users');
     const q = query(usersRef, where('email', '==', cleanEmail));
     const snap = await getDocs(q);
@@ -622,7 +622,7 @@ export class ManagementService {
     const userDocRef = doc(db, 'users', params.targetUserId);
     const snap = await getDoc(userDocRef);
     if (!snap.exists()) {
-      return { success: false, error: 'Target user record not found in authoritative Firestore database.' };
+      return { success: false, error: 'Target user record not found in authoritative Supabase database.' };
     }
 
     const existing = snap.data() as UserProfile;
@@ -687,7 +687,7 @@ export class ManagementService {
   }
 
   /**
-   * Retrieves pending or all role applications from Firestore.
+   * Retrieves pending or all role applications from Supabase.
    */
   async getRoleApplications(statusFilter?: string): Promise<any[]> {
     const list: any[] = [];

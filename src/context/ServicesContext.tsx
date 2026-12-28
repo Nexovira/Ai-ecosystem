@@ -13,11 +13,10 @@ import {
   NotificationEvent,
   AiProjectAnalysisResult,
 } from '../types/services';
-import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
 import { safeApiFetch } from '../lib/apiClient';
-import { db } from '../lib/firebase';
-import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from 'firebase/firestore';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { db } from "../lib/supabaseRecords";
+import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from "../lib/supabaseRecords";
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 
 interface ServicesContextType {
   categories: ServiceCategory[];
@@ -127,7 +126,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return headers;
   }, [user, profile]);
 
-  // Fetch Categories with dual-layer API + authoritative Firestore fallback
+  // Fetch Categories with dual-layer API + authoritative Supabase fallback
   const fetchCategories = useCallback(async () => {
     try {
       setLoadingCategories(true);
@@ -138,7 +137,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      // Direct Firestore authoritative query fallback
+      // Direct Supabase authoritative query fallback
       if (db) {
         const snap = await getDocs(collection(db, 'serviceCategories')).catch(() => null);
         if (snap && !snap.empty) {
@@ -146,8 +145,10 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           snap.forEach((d) => list.push(d.data() as ServiceCategory));
           list.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
           setCategories(list);
+          return;
         }
       }
+      setCategories([]);
     } catch (err) {
       console.warn('Categories fetch notice:', err);
       if (db) {
@@ -158,17 +159,19 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             snap.forEach((d) => list.push(d.data() as ServiceCategory));
             list.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
             setCategories(list);
+            return;
           }
         } catch {
           // ignore
         }
       }
+      setCategories([]);
     } finally {
       setLoadingCategories(false);
     }
   }, []);
 
-  // Fetch Public Experts with dual-layer API + authoritative Firestore fallback
+  // Fetch Public Experts with dual-layer API + authoritative Supabase fallback
   const fetchExperts = useCallback(async (filters?: {
     categorySlug?: string;
     skill?: string;
@@ -190,7 +193,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return resAny.experts;
       }
 
-      // Direct Firestore authoritative query fallback
+      // Direct Supabase authoritative query fallback
       if (db) {
         const snap = await getDocs(collection(db, 'experts')).catch(() => null);
         if (snap && !snap.empty) {
@@ -208,11 +211,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 availabilityStatus: exp.availabilityStatus,
                 profileVisibility: exp.profileVisibility,
                 verificationStatus: exp.verificationStatus,
-                rating: exp.rating || 5,
-                yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 5,
+                rating: exp.rating || 0,
+                yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 0,
                 completedProjectsCount: exp.completedProjectsCount || 0,
                 location: exp.location,
-                languages: exp.languages || ['English'],
+                languages: exp.languages || [],
                 portfolioLinks: exp.portfolioLinks || [],
                 profileImage: exp.profileImage || '',
                 createdAt: typeof exp.createdAt === 'string' ? exp.createdAt : new Date().toISOString(),
@@ -224,6 +227,8 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return list;
         }
       }
+      setExperts([]);
+      return [];
     } catch (e) {
       console.warn('Error fetching experts:', e);
       if (db) {
@@ -244,11 +249,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   availabilityStatus: exp.availabilityStatus,
                   profileVisibility: exp.profileVisibility,
                   verificationStatus: exp.verificationStatus,
-                  rating: exp.rating || 5,
-                  yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 5,
+                  rating: exp.rating || 0,
+                  yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 0,
                   completedProjectsCount: exp.completedProjectsCount || 0,
                   location: exp.location,
-                  languages: exp.languages || ['English'],
+                  languages: exp.languages || [],
                   portfolioLinks: exp.portfolioLinks || [],
                   profileImage: exp.profileImage || '',
                   createdAt: typeof exp.createdAt === 'string' ? exp.createdAt : new Date().toISOString(),
@@ -263,6 +268,8 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // ignore
         }
       }
+      setExperts([]);
+      return [];
     } finally {
       setLoadingExperts(false);
     }
@@ -325,7 +332,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (res.data?.success && res.data.profile) {
         setExpertProfile(res.data.profile);
       } else if (db) {
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         const docRef = doc(db, 'experts', `exp-${user.uid.slice(0, 10)}`);
         const snap = await getDoc(docRef).catch(() => null);
         if (snap && snap.exists()) {
@@ -358,7 +365,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true };
         }
 
-        // Direct Firestore sync fallback
+        // Direct Supabase sync fallback
         if (db) {
           const expertId = `exp-${user.uid.slice(0, 10)}`;
           const now = new Date().toISOString();
@@ -378,7 +385,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user, profile, getAuthHeaders, fetchExperts]
   );
 
-  // Apply to become an expert (with safe API parsing and authoritative Firestore fallback)
+  // Apply to become an expert (with safe API parsing and authoritative Supabase fallback)
   const applyAsExpert = useCallback(
     async (data: any): Promise<{ success: boolean; message?: string; error?: string }> => {
       if (!user) return { success: false, error: 'Sign in required.' };
@@ -399,7 +406,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           };
         }
 
-        // Direct authoritative Firestore fallback if API is unreachable (e.g. Vercel rewrite or proxy issue)
+        // Direct authoritative Supabase fallback if API is unreachable (e.g. Vercel rewrite or proxy issue)
         if (db) {
           const now = new Date().toISOString();
           const applicationId = `app-exp-${user.uid}`;
@@ -505,7 +512,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      // Direct Firestore authoritative query fallback
+      // Direct Supabase authoritative query fallback
       if (db) {
         const q = query(
           collection(db, 'projectRequests'),
@@ -570,10 +577,10 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true, request: reqObj };
         }
 
-        // Dual-Layer fallback: if API returned a server error (e.g. 500/502/504), write to Firestore directly
+        // Dual-Layer fallback: if API returned a server error (e.g. 500/502/504), write to Supabase directly
         if (db && (!res.success || res.status >= 500)) {
           try {
-            console.warn('API returned server response status ' + res.status + '; attempting direct Firestore persistence fallback...');
+            console.warn('API returned server response status ' + res.status + '; attempting direct Supabase persistence fallback...');
             const year = new Date().getFullYear();
             const randomHex = Math.floor(100000 + Math.random() * 900000);
             const requestReference = `NXR-REQ-${year}-${randomHex}`;
@@ -608,11 +615,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updatedAt: now,
             };
 
-            await setDoc(doc(db, 'projectRequests', requestId), sanitizeFirestoreData(fallbackRequest));
+            await setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(fallbackRequest));
             setCustomerRequests((prev) => [fallbackRequest, ...prev]);
             return { success: true, request: fallbackRequest };
           } catch (directErr) {
-            console.error('Direct Firestore submission fallback failed:', directErr);
+            console.error('Direct Supabase submission fallback failed:', directErr);
           }
         }
 
@@ -640,7 +647,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { request: req };
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const docSnap = await getDoc(doc(db, 'projectRequests', requestId)).catch(() => null);
           if (docSnap && docSnap.exists()) {
@@ -696,7 +703,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      // Direct Firestore fallback
+      // Direct Supabase fallback
       if (db) {
         const q = query(
           collection(db, 'projectRequests'),
@@ -742,12 +749,12 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true };
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           try {
             await setDoc(
               doc(db, 'projectRequests', requestId),
-              sanitizeFirestoreData({
+              sanitizeSupabaseData({
                 status,
                 updatedAt: new Date().toISOString(),
               }),
@@ -757,7 +764,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             fetchExpertProjects();
             return { success: true };
           } catch (directErr) {
-            console.warn('Direct Firestore status update fallback notice:', directErr);
+            console.warn('Direct Supabase status update fallback notice:', directErr);
           }
         }
 
@@ -785,7 +792,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return res.data.updates;
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const snap = await getDocs(collection(db, 'projectRequests', requestId, 'updates')).catch(() => null);
           if (snap && !snap.empty) {
@@ -833,7 +840,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true, update: updObj };
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           try {
             const updateId = `upd-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -846,10 +853,10 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               message,
               createdAt: new Date().toISOString(),
             };
-            await setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeFirestoreData(fallbackUpdate));
+            await setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeSupabaseData(fallbackUpdate));
             return { success: true, update: fallbackUpdate };
           } catch (dbErr) {
-            console.warn('Direct Firestore post update fallback notice:', dbErr);
+            console.warn('Direct Supabase post update fallback notice:', dbErr);
           }
         }
 
@@ -876,7 +883,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      // Direct Firestore fallback for Management
+      // Direct Supabase fallback for Management
       if (db) {
         const snap = await getDocs(collection(db, 'projectRequests')).catch(() => null);
         if (snap && !snap.empty) {
@@ -943,7 +950,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      // Direct Firestore fallback for Management experts
+      // Direct Supabase fallback for Management experts
       if (db) {
         const snap = await getDocs(collection(db, 'experts')).catch(() => null);
         if (snap && !snap.empty) {
@@ -1034,7 +1041,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true };
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const catId = categoryData.id || `sc-${categoryData.slug}`;
           const catDoc = {
@@ -1081,7 +1088,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true, mode: res.data?.mode, message: res.data?.message };
         }
 
-        // Direct Firestore fallback for deletion/deactivation
+        // Direct Supabase fallback for deletion/deactivation
         if (db) {
           await deleteDoc(doc(db, 'serviceCategories', id)).catch(() => null);
           await fetchCategories();

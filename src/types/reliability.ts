@@ -53,7 +53,7 @@ export interface DeadLetterJob {
 }
 
 export interface BackupRecoveryCheck {
-  component: 'FIRESTORE_DATABASE' | 'DIGITAL_ASSET_STORAGE' | 'ENCRYPTION_SECRETS' | 'LEDGER_AUDIT_LOGS';
+  component: 'SUPABASE_DATABASE' | 'DIGITAL_ASSET_STORAGE' | 'ENCRYPTION_SECRETS' | 'LEDGER_AUDIT_LOGS';
   status: 'VERIFIED' | 'BACKUP_PENDING' | 'RECOVERY_TEST_PASSED';
   lastBackupAt: string;
   retentionDays: number;

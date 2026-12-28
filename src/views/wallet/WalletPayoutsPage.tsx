@@ -14,8 +14,8 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { safeApiFetch } from '../../lib/apiClient';
-import { db } from '../../lib/firebase';
-import { collection, query, where, getDocs, limit as firestoreLimit } from 'firebase/firestore';
+import { db } from "../../lib/supabaseRecords";
+import { collection, query, where, getDocs, limit as SupabaseLimit } from "../../lib/supabaseRecords";
 
 export const WalletPayoutsPage: React.FC = () => {
   const { user, profile } = useAuth();
@@ -54,7 +54,7 @@ export const WalletPayoutsPage: React.FC = () => {
         return;
       }
 
-      // Firestore direct fallback
+      // Supabase direct fallback
       if (db) {
         const wSnap = await getDocs(query(collection(db, 'wallets'), where('ownerId', '==', user.uid)));
         const list: Wallet[] = [];
@@ -107,11 +107,11 @@ export const WalletPayoutsPage: React.FC = () => {
         return;
       }
 
-      // Firestore direct fallback
+      // Supabase direct fallback
       if (db) {
         try {
           const snap = await getDocs(
-            query(collection(db, 'walletPayouts'), where('beneficiaryUserId', '==', user.uid), firestoreLimit(50))
+            query(collection(db, 'walletPayouts'), where('beneficiaryUserId', '==', user.uid), SupabaseLimit(50))
           );
           let list: WalletPayoutRequest[] = [];
           snap.forEach((d) => list.push(d.data() as WalletPayoutRequest));

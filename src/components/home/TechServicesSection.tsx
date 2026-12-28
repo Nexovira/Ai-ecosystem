@@ -8,7 +8,7 @@ export const TechServicesSection: React.FC = () => {
   const { navigate } = useRouter();
   const { activeCategories, loadingCategories } = useServices();
 
-  // Top 4 core services from authoritative Firestore state
+  // Top 4 core services from authoritative Supabase state
   const coreServices = activeCategories.slice(0, 4);
 
   if (!loadingCategories && coreServices.length === 0) {

@@ -1,0 +1,28 @@
+name: Nexovira CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feat/modern-supabase-rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bun run lint
+      - name: Production build
+        run: bun run build

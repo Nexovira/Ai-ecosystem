@@ -24,8 +24,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { safeApiFetch } from '../../lib/apiClient';
-import { db } from '../../lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { db } from "../../lib/supabaseRecords";
+import { collection, getDocs } from "../../lib/supabaseRecords";
 
 const TYPE_LABELS: Record<DigitalProductType, string> = {
   EBOOK: 'Ebook',
@@ -64,7 +64,7 @@ export const DigitalProductsDiscoveryPage: React.FC = () => {
           return;
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const snap = await getDocs(collection(db, 'digitalProductCategories')).catch(() => null);
           if (snap && !snap.empty) {
@@ -118,7 +118,7 @@ export const DigitalProductsDiscoveryPage: React.FC = () => {
           return;
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const snap = await getDocs(collection(db, 'digitalProducts')).catch(() => null);
           if (snap && !snap.empty) {

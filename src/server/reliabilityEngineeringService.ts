@@ -81,7 +81,7 @@ export class ReliabilityEngineeringService {
   // Disaster recovery and backup readiness verification
   private backupChecks: BackupRecoveryCheck[] = [
     {
-      component: 'FIRESTORE_DATABASE',
+      component: 'SUPABASE_DATABASE',
       status: 'VERIFIED',
       lastBackupAt: new Date(Date.now() - 43200000).toISOString(),
       retentionDays: 30,

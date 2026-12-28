@@ -5,12 +5,12 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { INITIAL_COURSES, INITIAL_COURSE_CATEGORIES } from '../data/academyCatalog';
 import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 
 export interface Tombstone {
   id: string; // e.g. "product_nexo-prod-laptop-studio-16"
@@ -48,13 +48,13 @@ export class AntiResurrectionService {
   }
 
   /**
-   * Initializes tombstones from Firestore and ensures database bootstrap is executed only once.
+   * Initializes tombstones from Supabase and ensures database bootstrap is executed only once.
    */
   public async init(): Promise<void> {
     if (this.isLoaded) return;
 
     try {
-      // 1. Hydrate all universal tombstones from Firestore
+      // 1. Hydrate all universal tombstones from Supabase
       const snap = await getDocs(collection(db, 'tombstones')).catch(() => null);
       if (snap && snap.docs) {
         snap.forEach((d) => {
@@ -115,7 +115,7 @@ export class AntiResurrectionService {
   }
 
   /**
-   * Records a permanent deletion tombstone in Firestore and memory.
+   * Records a permanent deletion tombstone in Supabase and memory.
    */
   public async recordTombstone(
     resourceType: Tombstone['resourceType'],
@@ -139,7 +139,7 @@ export class AntiResurrectionService {
     this.tombstones.set(tombstoneId, tombstone);
     this.tombstones.set(resourceId, tombstone);
 
-    // Persist to authoritative Firestore tombstones collection
+    // Persist to authoritative Supabase tombstones collection
     try {
       await setDoc(doc(db, 'tombstones', tombstoneId), tombstone);
 

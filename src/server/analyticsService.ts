@@ -60,7 +60,7 @@ export class AnalyticsService {
       Promise.resolve(walletService.getAllWallets()),
       transactionAccountingService.runEcosystemReconciliation('ANALYTICS_ENGINE'),
       transactionAccountingService.getTransactions({ limit: 1000 }),
-    ]);
+    ] as const);
 
     const digitalCatalog = digitalCatalogRes.products || [];
 

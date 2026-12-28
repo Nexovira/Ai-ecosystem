@@ -5,7 +5,6 @@ import { DigitalEntitlement } from '../../types/digitalProduct';
 import { ReviewFormModal } from '../../components/reviews/ReviewFormModal';
 import { safeApiFetch } from '../../lib/apiClient';
 import {
-  Download,
   BookOpen,
   ShieldCheck,
   Search,
@@ -16,7 +15,6 @@ import {
   Layers,
   ArrowRight,
   AlertCircle,
-  Loader2,
   CheckCircle2,
 } from 'lucide-react';
 
@@ -27,7 +25,6 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
   const [entitlements, setEntitlements] = useState<DigitalEntitlement[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Review Modal State
@@ -61,57 +58,6 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
     loadLibrary();
   }, [user]);
 
-  const handleDownload = async (ent: DigitalEntitlement) => {
-    if (!user) return;
-    setDownloadingId(ent.productId);
-    setFeedback(null);
-    try {
-      // 1. Request short-lived single-use download token
-      const res = await safeApiFetch<{ success: boolean; downloadToken?: string; error?: string }>(
-        `/api/digital-products/${ent.productId}/download-token`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-          },
-        }
-      );
-
-      const downloadToken = res.data?.downloadToken;
-      if (!res.success || !downloadToken) {
-        throw new Error(res.error || 'Failed to authorize download token');
-      }
-
-      // 2. Trigger browser download
-      const downloadUrl = `/api/digital-products/download/${downloadToken}`;
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = `${ent.productSlug || 'digital-publication'}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setFeedback({
-        type: 'success',
-        message: `Download authorized for "${ent.productTitle}".`,
-      });
-
-      // Update download count in local state
-      setEntitlements((prev) =>
-        prev.map((e) =>
-          e.entitlementId === ent.entitlementId
-            ? { ...e, downloadCount: (e.downloadCount || 0) + 1 }
-            : e
-        )
-      );
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Download failed';
-      setFeedback({ type: 'error', message: msg });
-    } finally {
-      setDownloadingId(null);
-    }
-  };
 
   const filtered = entitlements.filter((e) => {
     if (!searchQuery.trim()) return true;
@@ -139,7 +85,7 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
               My Digital Library &amp; Deliverables
             </h1>
             <p className="text-xs sm:text-sm text-[#CCD2D9] max-w-2xl leading-relaxed">
-              Access and download your purchased technical ebooks, system blueprints, spreadsheets, and developer kits anytime. Downloads are cryptographically secured and tracked against your user license.
+              Access your purchased ebooks and digital publications from one place. Reader links are available only for active purchase entitlements; external reading content remains hosted by its publisher.
             </p>
           </div>
 
@@ -289,15 +235,8 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
                   <div className="pt-3 border-t border-[#0682F4]/20 space-y-2.5">
                     {/* Primary Read Ebook (Publuu Interactive Reader) */}
                     {(() => {
-                      const readUrl =
-                        ent.externalReadingUrl ||
-                        ent.publuuUrl ||
-                        (ent.externalFileUrl && ent.externalFileUrl.includes('publuu.com') ? ent.externalFileUrl : null) ||
-                        (ent.productId.includes('ai-driven') || ent.productSlug?.includes('ai-driven')
-                          ? 'https://publuu.com/flip-book/1209759/2692765'
-                          : ent.productId.includes('website') || ent.productSlug?.includes('website')
-                          ? 'https://publuu.com/flip-book/1209759/2692718'
-                          : null);
+                      const readUrl = ent.externalReadingUrl || ent.publuuUrl ||
+                        (ent.externalFileUrl?.startsWith('https://') ? ent.externalFileUrl : null);
 
                       if (!readUrl) return null;
 
@@ -309,29 +248,12 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
                           className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#08E6F9] to-[#0682F4] hover:from-[#0682F4] hover:to-[#08E6F9] text-[#011B33] hover:text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-lg cursor-pointer"
                         >
                           <BookOpen className="w-4 h-4 shrink-0" />
-                          <span>Read Ebook (Flip-Book Reader)</span>
+                          <span>Read / Access Publication</span>
                           <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
                         </a>
                       );
                     })()}
 
-                    <button
-                      onClick={() => handleDownload(ent)}
-                      disabled={downloadingId === ent.productId}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#01213D] hover:bg-[#011B33] border border-[#0682F4]/40 hover:border-[#08E6F9] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow cursor-pointer disabled:opacity-50"
-                    >
-                      {downloadingId === ent.productId ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Preparing Deliverable...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Download className="w-3.5 h-3.5 text-[#08E6F9]" />
-                          <span>Download Deliverable (PDF)</span>
-                        </>
-                      )}
-                    </button>
 
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <button

@@ -7,8 +7,8 @@ import {
   updateDoc,
   query,
   where,
-} from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db, auth } from "../lib/supabaseRecords";
 import {
   Review,
   ReviewReport,
@@ -72,7 +72,7 @@ export class ReviewService {
 
     try {
       if (db) {
-        // Load reviews from Firestore
+        // Load reviews from Supabase
         const revSnap = await getDocs(collection(db, 'reviews')).catch(() => null);
         if (revSnap && !revSnap.empty) {
           revSnap.forEach((d) => {
@@ -477,7 +477,7 @@ export class ReviewService {
     // Save to Cache
     this.reviewsCache.unshift(review);
 
-    // Save to Firestore if authenticated
+    // Save to Supabase if authenticated
     if (db) {
       try {
         await setDoc(doc(db, 'reviews', reviewId), review).catch(() => null);
@@ -586,7 +586,7 @@ export class ReviewService {
     }
     review.updatedAt = now;
 
-    // Update Firestore
+    // Update Supabase
     if (db) {
       try {
         await updateDoc(doc(db, 'reviews', reviewId), {

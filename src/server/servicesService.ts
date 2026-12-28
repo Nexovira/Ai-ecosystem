@@ -10,8 +10,8 @@ import {
   where,
   orderBy,
   serverTimestamp,
-  limit as firestoreLimit,
-} from 'firebase/firestore';
+  limit as supabaseLimit,
+} from "../lib/supabaseRecords";
 import {
   ServiceCategory,
   ExpertProfile,
@@ -29,12 +29,12 @@ import {
 } from '../types/services';
 import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
 
-import { db } from '../lib/firebase';
+import { db } from "../lib/supabaseRecords";
 import { notificationService } from './notificationService';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 import { antiResurrectionService } from './antiResurrectionService';
 
-// In-memory runtime caching backed by Firestore as single source of truth
+// In-memory runtime caching backed by Supabase as single source of truth
 class ServicesService {
   private categoriesCache: ServiceCategory[] = [];
   private expertsCache: ExpertProfile[] = [];
@@ -50,7 +50,7 @@ class ServicesService {
 
   private async seedInitialData() {
     try {
-      // Safely load service categories from Firestore
+      // Safely load service categories from Supabase
       const catRef = collection(db, 'serviceCategories');
       const snap = await getDocs(catRef);
       if (!snap.empty) {
@@ -63,11 +63,11 @@ class ServicesService {
         });
       }
     } catch {
-      // Firestore load notice
+      // Supabase load notice
     }
 
     try {
-      // Safely load expert profiles from Firestore
+      // Safely load expert profiles from Supabase
       const expRef = collection(db, 'experts');
       const expSnap = await getDocs(expRef);
       if (!expSnap.empty) {
@@ -82,11 +82,11 @@ class ServicesService {
         this.expertsCache = [];
       }
     } catch {
-      // Firestore load notice
+      // Supabase load notice
     }
 
     try {
-      // Safely load expert applications from Firestore
+      // Safely load expert applications from Supabase
       const appRef = collection(db, 'expertApplications');
       const appSnap = await getDocs(appRef);
       if (!appSnap.empty) {
@@ -105,7 +105,7 @@ class ServicesService {
     }
 
     try {
-      // Safely load project requests from Firestore
+      // Safely load project requests from Supabase
       const reqRef = collection(db, 'projectRequests');
       const reqSnap = await getDocs(reqRef);
       if (!reqSnap.empty) {
@@ -325,10 +325,10 @@ class ServicesService {
       this.categoriesCache.push(updatedCategory);
     }
 
-    // Persist to authoritative Firestore collection
+    // Persist to authoritative Supabase collection
     if (db) {
-      setDoc(doc(db, 'serviceCategories', id), sanitizeFirestoreData(updatedCategory), { merge: true }).catch((err) => {
-        console.warn('Firestore serviceCategory write notice:', err);
+      setDoc(doc(db, 'serviceCategories', id), sanitizeSupabaseData(updatedCategory), { merge: true }).catch((err) => {
+        console.warn('Supabase serviceCategory write notice:', err);
       });
       antiResurrectionService.removeTombstone('service_category', id).catch(() => null);
     }
@@ -350,7 +350,7 @@ class ServicesService {
     await this.seedInitialData();
     let existing = this.categoriesCache.find((c) => c.id === id || c.slug === id);
 
-    // If not found in cache, check authoritative Firestore directly
+    // If not found in cache, check authoritative Supabase directly
     if (!existing && db) {
       try {
         const snap = await getDoc(doc(db, 'serviceCategories', id));
@@ -360,7 +360,7 @@ class ServicesService {
           this.categoriesCache.push(existing);
         }
       } catch (err) {
-        console.warn('Direct Firestore fetch for serviceCategory check:', err);
+        console.warn('Direct Supabase fetch for serviceCategory check:', err);
       }
     }
 
@@ -610,8 +610,8 @@ class ServicesService {
       this.expertsCache.push(updated);
     }
 
-    setDoc(doc(db, 'experts', expertId), sanitizeFirestoreData(updated), { merge: true }).catch((err) => {
-      console.warn('Firestore expert profile write notice:', err);
+    setDoc(doc(db, 'experts', expertId), sanitizeSupabaseData(updated), { merge: true }).catch((err) => {
+      console.warn('Supabase expert profile write notice:', err);
     });
 
     return { success: true, profile: updated };
@@ -633,22 +633,22 @@ class ServicesService {
     expert.updatedAt = new Date().toISOString();
 
     // 1. Persist to experts collection
-    setDoc(doc(db, 'experts', expertId), sanitizeFirestoreData({
+    setDoc(doc(db, 'experts', expertId), sanitizeSupabaseData({
       verificationStatus: status,
       profileVisibility: expert.profileVisibility,
       updatedAt: expert.updatedAt,
     }), { merge: true }).catch((err) => {
-      console.warn('Firestore expert status write notice:', err);
+      console.warn('Supabase expert status write notice:', err);
     });
 
     // 2. Persist to expertApplications collection if exists
     const appDocId = `app-exp-${expert.userId}`;
     const appStatus = status === 'VERIFIED' ? 'APPROVED' : status === 'REJECTED' ? 'REJECTED' : 'PENDING_REVIEW';
-    setDoc(doc(db, 'expertApplications', appDocId), sanitizeFirestoreData({
+    setDoc(doc(db, 'expertApplications', appDocId), sanitizeSupabaseData({
       status: appStatus,
       updatedAt: expert.updatedAt,
     }), { merge: true }).catch(() => {});
-    setDoc(doc(db, 'expertApplications', expert.userId), sanitizeFirestoreData({
+    setDoc(doc(db, 'expertApplications', expert.userId), sanitizeSupabaseData({
       status: appStatus,
       updatedAt: expert.updatedAt,
     }), { merge: true }).catch(() => {});
@@ -670,7 +670,7 @@ class ServicesService {
         pendingRole: status === 'VERIFIED' ? null : (status === 'REJECTED' ? null : 'EXPERT'),
         updatedAt: expert.updatedAt,
       }, { merge: true }).catch((err) => {
-        console.warn('Firestore user role sync notice:', err);
+        console.warn('Supabase user role sync notice:', err);
       });
 
       // Dispatch in-app notification
@@ -733,7 +733,7 @@ class ServicesService {
     if (idx >= 0) this.expertsCache[idx] = updated;
 
     if (db) {
-      setDoc(doc(db, 'experts', expertId), sanitizeFirestoreData(updated), { merge: true }).catch(() => null);
+      setDoc(doc(db, 'experts', expertId), sanitizeSupabaseData(updated), { merge: true }).catch(() => null);
     }
 
     this.recordAuditLog(
@@ -788,10 +788,10 @@ class ServicesService {
     // Update in-memory cache
     this.expertsCache.push(newExpert);
 
-    // Persist to Firestore
+    // Persist to Supabase
     if (db) {
-      setDoc(doc(db, 'experts', expertId), sanitizeFirestoreData(newExpert), { merge: true }).catch((err) => {
-        console.warn('Firestore expert creation write notice:', err);
+      setDoc(doc(db, 'experts', expertId), sanitizeSupabaseData(newExpert), { merge: true }).catch((err) => {
+        console.warn('Supabase expert creation write notice:', err);
       });
       antiResurrectionService.removeTombstone('expert', expertId).catch(() => null);
     }
@@ -924,10 +924,10 @@ class ServicesService {
 
     // 1. Persist application to expertApplications collection (by app-exp-id and user-id)
     if (db) {
-      setDoc(doc(db, 'expertApplications', applicationId), sanitizeFirestoreData(application), { merge: true }).catch((err) => {
-        console.warn('Firestore expertApplication write notice:', err);
+      setDoc(doc(db, 'expertApplications', applicationId), sanitizeSupabaseData(application), { merge: true }).catch((err) => {
+        console.warn('Supabase expertApplication write notice:', err);
       });
-      setDoc(doc(db, 'expertApplications', userId), sanitizeFirestoreData(application), { merge: true }).catch(() => {});
+      setDoc(doc(db, 'expertApplications', userId), sanitizeSupabaseData(application), { merge: true }).catch(() => {});
     }
 
     // 2. Persist to roleApplications for unified Management Dashboard view
@@ -950,8 +950,8 @@ class ServicesService {
       updatedAt: now,
     };
     if (db) {
-      setDoc(doc(db, 'roleApplications', roleApplicationId), sanitizeFirestoreData(roleAppPayload), { merge: true }).catch((err) => {
-        console.warn('Firestore roleApplication write notice:', err);
+      setDoc(doc(db, 'roleApplications', roleApplicationId), sanitizeSupabaseData(roleAppPayload), { merge: true }).catch((err) => {
+        console.warn('Supabase roleApplication write notice:', err);
       });
     }
 
@@ -962,7 +962,7 @@ class ServicesService {
         roleApplicationId,
         updatedAt: now,
       }, { merge: true }).catch((err) => {
-        console.warn('Firestore user profile pending role update notice:', err);
+        console.warn('Supabase user profile pending role update notice:', err);
       });
     }
 
@@ -997,8 +997,8 @@ class ServicesService {
     }
 
     if (db) {
-      setDoc(doc(db, 'experts', expertId), sanitizeFirestoreData(expertProfile), { merge: true }).catch((err) => {
-        console.warn('Firestore pending expert write notice:', err);
+      setDoc(doc(db, 'experts', expertId), sanitizeSupabaseData(expertProfile), { merge: true }).catch((err) => {
+        console.warn('Supabase pending expert write notice:', err);
       });
     }
 
@@ -1057,7 +1057,7 @@ class ServicesService {
           const q = query(
             collection(db, 'serviceCategories'),
             where('slug', '==', payload.categoryId),
-            firestoreLimit(1)
+            supabaseLimit(1)
           );
           const snap = await getDocs(q).catch(() => null);
           if (snap && !snap.empty) {
@@ -1066,7 +1066,7 @@ class ServicesService {
           }
         }
       } catch (catErr) {
-        console.warn('Direct Firestore category lookup error:', catErr);
+        console.warn('Direct Supabase category lookup error:', catErr);
       }
     }
 
@@ -1138,12 +1138,12 @@ class ServicesService {
     this.requestsCache.unshift(newRequest);
     this.updatesCache[requestId] = [initialUpdate];
 
-    // Persist to Firestore (strictly awaited for complete persistence)
+    // Persist to Supabase (strictly awaited for complete persistence)
     try {
-      await setDoc(doc(db, 'projectRequests', requestId), sanitizeFirestoreData(newRequest));
-      await setDoc(doc(db, 'projectRequests', requestId, 'updates', initialUpdate.updateId), sanitizeFirestoreData(initialUpdate));
+      await setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(newRequest));
+      await setDoc(doc(db, 'projectRequests', requestId, 'updates', initialUpdate.updateId), sanitizeSupabaseData(initialUpdate));
     } catch (err) {
-      console.error('Firestore projectRequest write failure:', err);
+      console.error('Supabase projectRequest write failure:', err);
       return {
         success: false,
         error: `Database persistence failure: ${err instanceof Error ? err.message : 'Write error'}`,
@@ -1320,10 +1320,10 @@ class ServicesService {
     if (!this.updatesCache[requestId]) this.updatesCache[requestId] = [];
     this.updatesCache[requestId].push(assignmentUpdate);
 
-    setDoc(doc(db, 'projectRequests', requestId), sanitizeFirestoreData(req), { merge: true }).catch((err) => {
-      console.warn('Firestore projectRequest assign notice:', err);
+    setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(req), { merge: true }).catch((err) => {
+      console.warn('Supabase projectRequest assign notice:', err);
     });
-    setDoc(doc(db, 'projectRequests', requestId, 'updates', assignmentUpdate.updateId), sanitizeFirestoreData(assignmentUpdate)).catch(() => {});
+    setDoc(doc(db, 'projectRequests', requestId, 'updates', assignmentUpdate.updateId), sanitizeSupabaseData(assignmentUpdate)).catch(() => {});
 
     this.recordAuditLog(
       'MANAGEMENT',
@@ -1425,10 +1425,10 @@ class ServicesService {
     if (!this.updatesCache[requestId]) this.updatesCache[requestId] = [];
     this.updatesCache[requestId].push(statusUpdateMsg);
 
-    setDoc(doc(db, 'projectRequests', requestId), sanitizeFirestoreData(req), { merge: true }).catch((err) => {
-      console.warn('Firestore projectRequest status write notice:', err);
+    setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(req), { merge: true }).catch((err) => {
+      console.warn('Supabase projectRequest status write notice:', err);
     });
-    setDoc(doc(db, 'projectRequests', requestId, 'updates', statusUpdateMsg.updateId), sanitizeFirestoreData(statusUpdateMsg)).catch(() => {});
+    setDoc(doc(db, 'projectRequests', requestId, 'updates', statusUpdateMsg.updateId), sanitizeSupabaseData(statusUpdateMsg)).catch(() => {});
 
     this.recordAuditLog(
       requesterUserId,
@@ -1531,8 +1531,8 @@ class ServicesService {
     if (!this.updatesCache[requestId]) this.updatesCache[requestId] = [];
     this.updatesCache[requestId].push(newUpdate);
 
-    setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeFirestoreData(newUpdate)).catch((err) => {
-      console.warn('Firestore project update write notice:', err);
+    setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeSupabaseData(newUpdate)).catch((err) => {
+      console.warn('Supabase project update write notice:', err);
     });
 
     // Update parent request's updatedAt

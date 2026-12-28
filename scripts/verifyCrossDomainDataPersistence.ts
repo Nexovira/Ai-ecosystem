@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { db } from '../src/lib/firebase';
+import { db } from "../src/lib/supabaseRecords";
 import {
   collection,
   doc,
@@ -13,14 +13,14 @@ import {
   query,
   where,
   serverTimestamp,
-} from 'firebase/firestore';
+} from "../src/lib/supabaseRecords";
 import { commerceService } from '../src/server/commerceService';
 import { servicesService } from '../src/server/servicesService';
 import { digitalProductService } from '../src/server/digitalProductService';
 import { walletService } from '../src/server/walletService';
 import { affiliateService } from '../src/server/affiliateService';
 import { antiResurrectionService } from '../src/server/antiResurrectionService';
-import firebaseConfig from '../firebase-applet-config.json';
+import { SUPABASE_URL } from '../src/lib/supabaseRecords';
 
 interface StepResult {
   step: string;
@@ -40,18 +40,18 @@ function record(step: string, status: 'PASSED' | 'FAILED', details: string) {
 async function runPersistenceAudit() {
   console.log('================================================================');
   console.log('NEXOVIRA AUTHORITATIVE PERSISTENCE & LIFECYCLE AUDIT');
-  console.log(`Target Project: ${firebaseConfig.projectId}`);
-  console.log(`Target Database: ${firebaseConfig.firestoreDatabaseId}`);
+  console.log(`Target Project: ${SUPABASE_URL}`);
+  console.log(`Target Database: ${'nexovira_records'}`);
   console.log('================================================================\n');
 
   // STEP 0: DATABASE TARGET CONFIRMATION
-  if (firebaseConfig.firestoreDatabaseId !== 'ai-studio-remixnexovira-3e006103-21e4-4cf5-85ab-b5a8028d2042') {
-    throw new Error(`Database ID mismatch! Found: ${firebaseConfig.firestoreDatabaseId}`);
+  if (!SUPABASE_URL.includes('zjbjkjryybvgyxjxmful')) {
+    throw new Error('Unexpected Supabase project URL: ' + SUPABASE_URL);
   }
   record(
     'Authoritative Database Identification',
     'PASSED',
-    `Verified single authoritative production Firestore: ${firebaseConfig.firestoreDatabaseId}`
+    'Verified Nexovira Supabase project and nexovira_records data table.'
   );
 
   // STEP 1: PRODUCT LIFECYCLE (CREATE -> PERSIST -> READ -> EDIT -> UNPUBLISH -> DELETE)
@@ -79,18 +79,18 @@ async function runPersistenceAudit() {
   };
 
   try {
-    // 1A. Create and Save to Production Firestore
+    // 1A. Create and Save to Production Supabase
     await setDoc(doc(db, 'products', testProdId), initialProduct);
     await antiResurrectionService.removeTombstone('product', testProdId);
 
     const docSnap1 = await getDoc(doc(db, 'products', testProdId));
     if (!docSnap1.exists() || docSnap1.data().name !== initialProduct.name) {
-      throw new Error('Product not found in Firestore immediately after setDoc');
+      throw new Error('Product not found in Supabase immediately after setDoc');
     }
     record(
       'Product Lifecycle: CREATE & SAVE',
       'PASSED',
-      `Product ${testProdId} successfully written and confirmed in production Firestore.`
+      `Product ${testProdId} successfully written and confirmed in production Supabase.`
     );
 
     // 1B. Read from Database via Commerce Service
@@ -115,12 +115,12 @@ async function runPersistenceAudit() {
 
     const docSnap2 = await getDoc(doc(db, 'products', testProdId));
     if (!docSnap2.exists() || docSnap2.data().name !== updatedName || docSnap2.data().price !== updatedPrice) {
-      throw new Error('Updated fields did not persist in Firestore');
+      throw new Error('Updated fields did not persist in Supabase');
     }
     record(
       'Product Lifecycle: EDIT & REFLECT',
       'PASSED',
-      `Product update verified in Firestore: Name updated to "${updatedName}", Price updated to ₦${updatedPrice.toLocaleString()} NGN.`
+      `Product update verified in Supabase: Name updated to "${updatedName}", Price updated to ₦${updatedPrice.toLocaleString()} NGN.`
     );
 
     // 1D. Unpublish Product (Hide from public catalog without destroying document)
@@ -154,7 +154,7 @@ async function runPersistenceAudit() {
 
     const docSnapDeleted = await getDoc(doc(db, 'products', testProdId));
     if (docSnapDeleted.exists()) {
-      throw new Error('Product document still exists in Firestore after deletion!');
+      throw new Error('Product document still exists in Supabase after deletion!');
     }
 
     const fetchedAfterDelete = await commerceService.getProductById(testProdId);
@@ -164,7 +164,7 @@ async function runPersistenceAudit() {
     record(
       'Product Lifecycle: DELETE & ANTI-RESURRECTION',
       'PASSED',
-      `Product permanently deleted from Firestore. Anti-resurrection tombstone verified; product cannot be resurrected.`
+      `Product permanently deleted from Supabase. Anti-resurrection tombstone verified; product cannot be resurrected.`
     );
   } finally {
     // Ensure cleanup of test product
@@ -189,12 +189,12 @@ async function runPersistenceAudit() {
     await setDoc(doc(db, 'serviceCategories', testCatId), testCategory);
     const catSnap = await getDoc(doc(db, 'serviceCategories', testCatId));
     if (!catSnap.exists() || catSnap.data().name !== testCategory.name) {
-      throw new Error('Service category was not saved to Firestore');
+      throw new Error('Service category was not saved to Supabase');
     }
     record(
       'Tech Services Lifecycle: CATEGORY CREATE & READ',
       'PASSED',
-      `Service category "${testCategory.name}" created and verified in Firestore serviceCategories collection.`
+      `Service category "${testCategory.name}" created and verified in Supabase serviceCategories collection.`
     );
 
     // Delete category
@@ -202,7 +202,7 @@ async function runPersistenceAudit() {
     record(
       'Tech Services Lifecycle: CATEGORY DELETE',
       'PASSED',
-      `Service category ${testCatId} deleted cleanly from production Firestore.`
+      `Service category ${testCatId} deleted cleanly from production Supabase.`
     );
   } finally {
     await deleteDoc(doc(db, 'serviceCategories', testCatId)).catch(() => null);
@@ -217,7 +217,7 @@ async function runPersistenceAudit() {
       fullName: 'Dr. Kelechi Okafor',
       title: 'Principal Cloud Systems Architect',
       primaryCategory: 'engineering',
-      specializations: ['Distributed Systems', 'Cloud Run', 'Firestore'],
+      specializations: ['Distributed Systems', 'Cloud Run', 'Supabase'],
       hourlyRate: 35000,
       currency: 'NGN',
       verificationStatus: 'VERIFIED',
@@ -231,12 +231,12 @@ async function runPersistenceAudit() {
     await setDoc(doc(db, 'experts', testExpertId), testExpert);
     const expSnap = await getDoc(doc(db, 'experts', testExpertId));
     if (!expSnap.exists() || expSnap.data().fullName !== testExpert.fullName) {
-      throw new Error('Expert was not saved to Firestore');
+      throw new Error('Expert was not saved to Supabase');
     }
     record(
       'Tech Services Lifecycle: EXPERT CREATE & READ',
       'PASSED',
-      `Expert profile "${testExpert.fullName}" created, verified, and visible in Firestore experts collection.`
+      `Expert profile "${testExpert.fullName}" created, verified, and visible in Supabase experts collection.`
     );
 
     // Unpublish / Hide expert
@@ -259,7 +259,7 @@ async function runPersistenceAudit() {
     record(
       'Tech Services Lifecycle: EXPERT DELETE',
       'PASSED',
-      `Expert ${testExpertId} permanently deleted from Firestore.`
+      `Expert ${testExpertId} permanently deleted from Supabase.`
     );
   } finally {
     await deleteDoc(doc(db, 'experts', testExpertId)).catch(() => null);
@@ -371,7 +371,7 @@ async function runPersistenceAudit() {
     record(
       'Affiliate Lifecycle: APPROVAL & ROLE PERSISTENCE',
       'PASSED',
-      `Application approved. Firestore users/${testAffUserId} record verified with role: "AFFILIATE" (persists across reloads).`
+      `Application approved. Supabase users/${testAffUserId} record verified with role: "AFFILIATE" (persists across reloads).`
     );
   } finally {
     await deleteDoc(doc(db, 'users', testAffUserId)).catch(() => null);
@@ -386,7 +386,7 @@ async function runPersistenceAudit() {
   record(
     'Digital Products Catalog: ACTIVE PUBLICATIONS',
     'PASSED',
-    `Verified ${digitalProds.length} active digital publications in production Firestore (` +
+    `Verified ${digitalProds.length} active digital publications in production Supabase (` +
       digitalProds.map((p) => `"${p.title}"`).join(', ') +
       `).`
   );

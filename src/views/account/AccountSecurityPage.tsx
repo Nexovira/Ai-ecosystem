@@ -284,7 +284,7 @@ export const AccountSecurityPage: React.FC = () => {
 
               <div className="space-y-1 text-[#CCD2D9]/70 font-mono text-[11px]">
                 <p>Platform: {navigator.platform || 'Standard Web Client'}</p>
-                <p>Status: Signed in via Firebase Identity</p>
+                <p>Status: Signed in via Supabase Identity</p>
               </div>
 
               <div className="pt-2 border-t border-[#0682F4]/15 flex justify-end">

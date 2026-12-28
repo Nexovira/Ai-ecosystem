@@ -8,7 +8,7 @@ export const AcademySection: React.FC = () => {
   const { navigate } = useRouter();
   const { courses, loadingCourses } = useAcademy();
 
-  // Top 3 featured courses from authoritative Firestore state
+  // Top 3 featured courses from authoritative Supabase state
   const featuredCourses = courses.slice(0, 3);
 
   if (!loadingCourses && featuredCourses.length === 0) {

@@ -371,7 +371,7 @@ export class EcosystemAuditRunner {
           name: 'Product Commerce & Marketplace',
           status: 'IMPLEMENTED_AND_VERIFIED',
           verifiedCapabilities: ['Product Catalog Browsing', 'Category Filtering', 'Cart State & Local Persistence'],
-          dependenciesNotes: 'Authoritative in-memory / Firestore synchronized commerce catalog.',
+          dependenciesNotes: 'Authoritative in-memory / Supabase synchronized commerce catalog.',
         },
         {
           phase: 3,
@@ -427,7 +427,7 @@ export class EcosystemAuditRunner {
           name: 'Unified User Profiles & Account Hub',
           status: 'IMPLEMENTED_AND_VERIFIED',
           verifiedCapabilities: ['Unified User Profile Hub', 'Order History', 'Course Enrollments', 'Service Projects'],
-          dependenciesNotes: 'Firebase Auth integration with custom session role resolution.',
+          dependenciesNotes: 'Supabase Auth integration with custom session role resolution.',
         },
         {
           phase: 11,

@@ -9,8 +9,8 @@ import {
   query,
   where,
   writeBatch,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { Product, Category } from '../types/marketplace';
 import {
@@ -29,7 +29,7 @@ import { notificationService } from './notificationService';
 import { digitalProductService } from './digitalProductService';
 import { walletService, roundMoney } from './walletService';
 import { transactionAccountingService } from './transactionAccountingService';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 import { antiResurrectionService } from './antiResurrectionService';
 
 const FLAT_DELIVERY_FEE = 3500; // ₦3,500 flat delivery across major commercial hubs
@@ -41,7 +41,7 @@ export class CommerceService {
   private deletedProductIds: Set<string> = new Set();
 
   /**
-   * Helper to retrieve a product by ID, checking Firestore as the single source of truth.
+   * Helper to retrieve a product by ID, checking Supabase as the single source of truth.
    * Enforces Anti-Resurrection: Deleted or tombstoned items will NEVER be returned or fallback to memory.
    */
   async getProductById(productId: string): Promise<Product | null> {
@@ -195,7 +195,7 @@ export class CommerceService {
   /**
    * Initializes a secure checkout session:
    * 1. Validates all products and prices server-side.
-   * 2. Creates a PENDING_PAYMENT order in Firestore.
+   * 2. Creates a PENDING_PAYMENT order in Supabase.
    * 3. Creates PENDING payment record.
    * 4. Prepares transaction with payment gateway.
    */
@@ -312,17 +312,17 @@ export class CommerceService {
     this.paymentsCache.unshift(paymentRecord);
     this.orderItemsCache.push(...orderItems);
 
-    // Sync to Firestore persistently
+    // Sync to Supabase persistently
     try {
       const batch = writeBatch(db);
-      batch.set(doc(db, 'orders', orderId), sanitizeFirestoreData(newOrder));
-      batch.set(doc(db, 'payments', paymentId), sanitizeFirestoreData(paymentRecord));
+      batch.set(doc(db, 'orders', orderId), sanitizeSupabaseData(newOrder));
+      batch.set(doc(db, 'payments', paymentId), sanitizeSupabaseData(paymentRecord));
       for (const item of orderItems) {
-        batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeFirestoreData(item));
+        batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeSupabaseData(item));
       }
       await batch.commit();
     } catch (dbErr) {
-      console.warn('Orders Firestore sync fallback to authoritative server memory:', dbErr);
+      console.warn('Orders Supabase sync fallback to authoritative server memory:', dbErr);
     }
 
     // Dispatch real in-app order creation notification for buyer
@@ -926,7 +926,7 @@ export class CommerceService {
 
   /**
    * Retrieves all products across the marketplace catalog for management.
-   * Authoritative Firestore single source of truth.
+   * Authoritative Supabase single source of truth.
    */
   async getAllProductsForManagement(): Promise<Product[]> {
     const list: Product[] = [];
@@ -954,7 +954,7 @@ export class CommerceService {
   /**
    * Delete or safely archive a product by management.
    * Checks order history to protect historical transaction integrity.
-   * Permanently writes tombstone to Firestore to prevent resurrection.
+   * Permanently writes tombstone to Supabase to prevent resurrection.
    */
   async deleteProductByManagement(
     productId: string,
@@ -987,7 +987,7 @@ export class CommerceService {
           updatedBy: actorId,
         }).catch(() => null);
       } catch (err) {
-        console.warn('Firestore product archival notice:', err);
+        console.warn('Supabase product archival notice:', err);
       }
 
       return {
@@ -996,11 +996,11 @@ export class CommerceService {
         message: 'Product has recorded customer orders. Safely archived and hidden from public storefront and catalog.',
       };
     } else {
-      // Permanent removal from Firestore
+      // Permanent removal from Supabase
       try {
         await deleteDoc(doc(db, 'products', productId)).catch(() => null);
       } catch (err) {
-        console.warn('Firestore product delete notice:', err);
+        console.warn('Supabase product delete notice:', err);
       }
 
       return {
@@ -1033,7 +1033,7 @@ export class CommerceService {
     };
 
     try {
-      const sanitized = sanitizeFirestoreData(updated);
+      const sanitized = sanitizeSupabaseData(updated);
       await setDoc(doc(db, 'products', productId), sanitized, { merge: true }).catch(() => null);
     } catch {
       // Memory state updated authoritatively
@@ -1044,7 +1044,7 @@ export class CommerceService {
 
   /**
    * Create or update a product in the marketplace catalog by management.
-   * Persists immediately to Firestore and updates in-memory cache.
+   * Persists immediately to Supabase and updates in-memory cache.
    */
   async saveProductByManagement(data: Partial<Product>, actorId: string): Promise<Product> {
     if (!data.name || !data.name.trim()) {
@@ -1091,10 +1091,10 @@ export class CommerceService {
     await antiResurrectionService.removeTombstone('product', productId).catch(() => null);
 
     try {
-      const sanitized = sanitizeFirestoreData(product);
+      const sanitized = sanitizeSupabaseData(product);
       await setDoc(doc(db, 'products', productId), sanitized, { merge: true });
     } catch (err) {
-      console.warn('Firestore product write notice:', err);
+      console.warn('Supabase product write notice:', err);
     }
 
     return product;
@@ -1102,7 +1102,7 @@ export class CommerceService {
 
   /**
    * Retrieves all marketplace categories for management.
-   * Single source of truth from Firestore with anti-resurrection tombstone filtering.
+   * Single source of truth from Supabase with anti-resurrection tombstone filtering.
    */
   async getAllCategoriesForManagement(): Promise<Category[]> {
     const list: Category[] = [];
@@ -1145,9 +1145,9 @@ export class CommerceService {
     };
 
     try {
-      await setDoc(doc(db, 'categories', categoryId), sanitizeFirestoreData(category), { merge: true }).catch(() => null);
+      await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
     } catch (err) {
-      console.warn('Firestore category write notice:', err);
+      console.warn('Supabase category write notice:', err);
     }
 
     return category;
@@ -1198,7 +1198,7 @@ export class CommerceService {
     try {
       await deleteDoc(doc(db, 'categories', categoryId)).catch(() => null);
     } catch (err) {
-      console.warn('Firestore category delete notice:', err);
+      console.warn('Supabase category delete notice:', err);
     }
 
     return {

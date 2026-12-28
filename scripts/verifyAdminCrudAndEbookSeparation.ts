@@ -1,5 +1,5 @@
-import { db } from '../src/lib/firebase';
-import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
+import { db } from "../src/lib/supabaseRecords";
+import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from "../src/lib/supabaseRecords";
 import { INITIAL_CATEGORIES, INITIAL_PRODUCTS } from '../src/data/marketplaceCatalog';
 import { servicesService } from '../src/server/servicesService';
 import { digitalProductService } from '../src/server/digitalProductService';
@@ -70,9 +70,9 @@ async function runAudit() {
     });
     assert(createdCat && createdCat.id === testCatId, 'ServicesService creates new service category with complete metadata');
 
-    // 2. Verify category exists in Firestore
+    // 2. Verify category exists in Supabase
     const catSnap = await getDoc(doc(db, 'serviceCategories', testCatId));
-    assert(catSnap.exists() && catSnap.data().name === 'Test Autonomous Robotics', 'New category persisted into authoritative Firestore');
+    assert(catSnap.exists() && catSnap.data().name === 'Test Autonomous Robotics', 'New category persisted into authoritative Supabase');
 
     // 3. Delete category
     const deleteResult = await servicesService.deleteCategory(testCatId);
@@ -101,7 +101,7 @@ async function runAudit() {
       {
         title: 'Mastering AI Studio & Cloud Deployments',
         shortDescription: 'Production architecture masterclass for AI applications.',
-        description: 'Complete blueprint for multi-domain cloud hosting, Firestore synchronization, and zero-downtime releases.',
+        description: 'Complete blueprint for multi-domain cloud hosting, Supabase synchronization, and zero-downtime releases.',
         categorySlug: 'cloud-systems',
         productType: 'EBOOK',
         price: 9500,
@@ -124,9 +124,9 @@ async function runAudit() {
     );
     assert(createdEbook && createdEbook.productId.length > 0, 'DigitalProductService creates new ebook with external cover and Publuu URL');
 
-    // 2. Verify publication in Firestore
+    // 2. Verify publication in Supabase
     const ebookDocSnap = await getDoc(doc(db, 'digitalProducts', createdEbook.productId));
-    assert(ebookDocSnap.exists(), 'New digital ebook persisted to authoritative Firestore');
+    assert(ebookDocSnap.exists(), 'New digital ebook persisted to authoritative Supabase');
 
     // 3. Edit digital ebook (price update and status change)
     const updatedEbook = await digitalProductService.updateDigitalProduct(
@@ -213,18 +213,18 @@ async function runAudit() {
     // ---------------------------------------------------------
     // TEST 5: Active Production Digital Ebooks Verification
     // ---------------------------------------------------------
-    console.log('\n--- TEST GROUP 5: Active Production Ebooks in Firestore ---');
+    console.log('\n--- TEST GROUP 5: Active Production Ebooks in Supabase ---');
     const activeEbooksSnap = await getDocs(collection(db, 'digitalProducts'));
     const activeEbooks = activeEbooksSnap.docs.map((d) => d.data());
     const aiBlueprint = activeEbooks.find((e) => e.slug === 'the-ai-driven-business-blueprint' || e.productId === 'dp-ai-driven-business-blueprint');
     const phoneWebsite = activeEbooks.find((e) => e.slug === 'build-a-website-for-free-from-your-phone' || e.productId === 'dp-build-website-free-from-phone');
 
-    assert(Boolean(aiBlueprint), 'The AI-Driven Business Blueprint ebook exists in authoritative Firestore');
+    assert(Boolean(aiBlueprint), 'The AI-Driven Business Blueprint ebook exists in authoritative Supabase');
     if (aiBlueprint) {
       assert(Boolean(aiBlueprint.coverImage && (aiBlueprint.publuuUrl || aiBlueprint.externalReadingUrl)), 'AI Blueprint ebook contains valid coverImage and Publuu reading URL');
     }
 
-    assert(Boolean(phoneWebsite), 'Build A Website For Free From Your Phone ebook exists in authoritative Firestore');
+    assert(Boolean(phoneWebsite), 'Build A Website For Free From Your Phone ebook exists in authoritative Supabase');
     if (phoneWebsite) {
       assert(Boolean(phoneWebsite.coverImage && (phoneWebsite.publuuUrl || phoneWebsite.externalReadingUrl)), 'Build Website From Phone ebook contains valid coverImage and Publuu reading URL');
     }
