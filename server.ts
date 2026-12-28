@@ -126,7 +126,11 @@ export async function createApp(): Promise<express.Express> {
 
   // Never trust identity or role headers supplied by the browser. Verify every API bearer token
   // before exposing identity to route handlers, including legacy management endpoints.
-  app.use('/api', async (req: Request, res: Response, next) => {
+  app.use(async (req: Request, res: Response, next) => {
+    const protectedPrefixes = ['/api', '/services', '/management', '/wallet', '/wallets', '/account', '/digital-products', '/affiliate', '/affiliates', '/academy', '/expert', '/experts', '/payments', '/orders'];
+    const isProtectedApiPath = protectedPrefixes.some((prefix) => req.path === prefix || req.path.startsWith(prefix + '/'));
+    if (!isProtectedApiPath) return next();
+
     delete req.headers['x-user-id'];
     delete req.headers['x-user-email'];
     delete req.headers['x-user-role'];
@@ -137,7 +141,7 @@ export async function createApp(): Promise<express.Express> {
     const token = tokenMatch?.[1]?.trim();
     const actorIdentityKeys = ['customerId', 'creatorId', 'senderId', 'reviewerId', 'ownerId', 'actorId', 'createdBy', 'updatedBy'];
     const identityKeys = ['userId', ...actorIdentityKeys];
-    const isManagementRoute = req.path.startsWith('/management/');
+    const isManagementRoute = req.path.startsWith('/api/management/') || req.path.startsWith('/management/') || req.path.startsWith('/services/management/') || req.path.startsWith('/affiliates/management/');
     const hasUnverifiedIdentity = identityKeys.some((key) => Boolean(req.body?.[key] || req.query?.[key]));
     if (!token) {
       if (hasUnverifiedIdentity && !/webhook|callback/i.test(req.path)) {
