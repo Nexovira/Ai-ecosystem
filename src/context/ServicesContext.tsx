@@ -365,19 +365,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true };
         }
 
-        // Direct Supabase sync fallback
-        if (db) {
-          const expertId = `exp-${user.uid.slice(0, 10)}`;
-          const now = new Date().toISOString();
-          await setDoc(doc(db, 'experts', expertId), {
-            ...data,
-            userId: user.uid,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-          return { success: true };
-        }
-
-        return { success: false, error: res.error || 'Failed to update expert profile' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to update expert profile' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
@@ -1036,31 +1024,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             body: JSON.stringify(categoryData),
           }
         );
-        if (res.success) {
+        if (res.success && res.data?.success) {
           await fetchCategories();
           return { success: true };
         }
-
-        // Direct Supabase fallback
-        if (db) {
-          const catId = categoryData.id || `sc-${categoryData.slug}`;
-          const catDoc = {
-            id: catId,
-            name: categoryData.name,
-            slug: categoryData.slug,
-            description: categoryData.description || '',
-            icon: categoryData.icon || 'Code',
-            isActive: categoryData.isActive !== false,
-            displayOrder: categoryData.displayOrder || 1,
-            skills: categoryData.skills || [],
-            updatedAt: new Date().toISOString(),
-          };
-          await setDoc(doc(db, 'serviceCategories', catId), catDoc, { merge: true });
-          await fetchCategories();
-          return { success: true };
-        }
-
-        return { success: false, error: res.error || 'Failed to save category' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to save category' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
@@ -1083,19 +1051,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           method: 'DELETE',
           headers: getAuthHeaders(),
         });
-        if (res.success) {
+        if (res.success && res.data?.success) {
           await fetchCategories();
-          return { success: true, mode: res.data?.mode, message: res.data?.message };
+          return { success: true, mode: res.data.mode, message: res.data.message };
         }
-
-        // Direct Supabase fallback for deletion/deactivation
-        if (db) {
-          await deleteDoc(doc(db, 'serviceCategories', id)).catch(() => null);
-          await fetchCategories();
-          return { success: true, mode: 'DELETED', message: 'Category removed via authoritative database' };
-        }
-
-        return { success: false, error: res.error || 'Failed to delete category' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to delete category' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
