@@ -29,13 +29,9 @@ import { ProductFormInput } from '../../types/seller';
 import { Product, ProductAvailability, ProductStatus } from '../../types/marketplace';
 import { CloudinaryMediaGuide } from '../../components/common/CloudinaryMediaGuide';
 import { MAX_PRODUCT_IMAGES, validateProductImageUrl } from '../../utils/imageUrlValidator';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "../../lib/supabaseRecords";
+import { doc, getDoc } from "../../lib/supabaseRecords";
 import { db } from "../../lib/supabaseRecords";
 import { safeApiFetch } from '../../lib/apiClient';
-import {
-  normalizeProductForSupabase,
-  normalizeProductUpdatesForSupabase,
-} from '../../utils/productNormalization';
 
 // Preset studio asset options for quick selection
 const tvImg = '/assets/images/marketplace_smart_tv_1790288884514.jpg';
@@ -424,64 +420,41 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
 
     try {
       if (isEditing && productId) {
-        // Update existing product
-        const productRef = doc(db, 'products', productId);
-        const updates = normalizeProductUpdatesForSupabase(inputData, existingProduct || undefined);
-        updates.updatedAt = serverTimestamp();
-        await updateDoc(productRef, updates);
-
-        // Clear any deletion tombstone
-        await deleteDoc(doc(db, 'tombstones', `product_${productId}`)).catch(() => {});
-
-        // Sync with backend API
-        await safeApiFetch(`/api/management/products/${productId}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-            'x-user-role': profile?.role || 'ADMIN',
-            'x-user-email': user.email || '',
-          },
-          body: JSON.stringify({ ...inputData, productId }),
-        }).catch((e) => console.warn('Backend sync warning:', e));
-
+        const res = await safeApiFetch<{ success: boolean; product?: Product; error?: string }>(
+          `/api/management/products/${productId}`,
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': user.uid,
+              'x-user-role': profile?.role || '',
+              'x-user-email': user.email || '',
+            },
+            body: JSON.stringify({ ...inputData, productId }),
+          }
+        );
+        if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to update product.');
         await refreshCatalog();
         setSuccessMessage(`Product "${name}" successfully updated.`);
         setTimeout(() => navigate('/management/products'), 1000);
       } else {
-        // Create new product
         const newProductId = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-        const sellerId = 'seller-admin';
-
-        const supabaseDoc = normalizeProductForSupabase(newProductId, sellerId, inputData, {
-          isPublished: productStatus === 'PUBLISHED',
-          timestamps: {
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            publishedAt: productStatus === 'PUBLISHED' ? serverTimestamp() : null,
-          },
-        });
-
-        const productRef = doc(db, 'products', newProductId);
-        await setDoc(productRef, supabaseDoc);
-
-        // Clear any tombstone
-        await deleteDoc(doc(db, 'tombstones', `product_${newProductId}`)).catch(() => {});
-
-        // Sync with backend API
-        await safeApiFetch('/api/management/products', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-            'x-user-role': profile?.role || 'ADMIN',
-            'x-user-email': user.email || '',
-          },
-          body: JSON.stringify({ ...inputData, productId: newProductId }),
-        }).catch((e) => console.warn('Backend sync warning:', e));
-
+        const res = await safeApiFetch<{ success: boolean; product?: Product; error?: string }>(
+          '/api/management/products',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': user.uid,
+              'x-user-role': profile?.role || '',
+              'x-user-email': user.email || '',
+            },
+            body: JSON.stringify({ ...inputData, productId: newProductId }),
+          }
+        );
+        if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to create product.');
         await refreshCatalog();
-        setSuccessMessage(`Product "${name}" successfully published to the marketplace catalog.`);
+        setSuccessMessage(`Product "${name}" successfully saved to the marketplace catalog.`);
         setTimeout(() => navigate('/management/products'), 1000);
       }
     } catch (err: unknown) {
