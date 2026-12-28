@@ -34,7 +34,7 @@ import {
 import { uploadDigitalProductAsset, UploadedFileResult } from '../../services/storageService';
 import { doc, setDoc, deleteDoc } from "../../lib/supabaseRecords";
 import { db } from "../../lib/supabaseRecords";
-import { sanitizeFirestoreData } from '../../utils/productNormalization';
+import { sanitizeSupabaseData } from '../../utils/productNormalization';
 import { safeApiFetch } from '../../lib/apiClient';
 
 export const ManagementDigitalProductsPage: React.FC = () => {
@@ -196,7 +196,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
           },
         });
       }
-      setFeedback({ type: 'success', text: `Asset "${result.fileName}" successfully uploaded to Firebase Storage!` });
+      setFeedback({ type: 'success', text: `Asset "${result.fileName}" successfully uploaded to Supabase Storage!` });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'File upload failed';
       setUploadError(msg);
@@ -251,9 +251,9 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         createdAt: editingProduct.createdAt || new Date().toISOString(),
       };
 
-      // 1. Authoritative direct Firestore persistence (so data NEVER disappears)
-      await setDoc(doc(db, 'digitalProducts', productId), sanitizeFirestoreData(payload), { merge: true }).catch((fsErr) => {
-        console.warn('Direct Firestore digital product write warning:', fsErr);
+      // 1. Authoritative direct Supabase persistence (so data NEVER disappears)
+      await setDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(payload), { merge: true }).catch((fsErr) => {
+        console.warn('Direct Supabase digital product write warning:', fsErr);
       });
 
       // 2. Safe backend API communication
@@ -292,7 +292,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     try {
       const isPermanent = deleteMode === 'PERMANENT';
 
-      // 1. Authoritative direct Firestore deletion & tombstone
+      // 1. Authoritative direct Supabase deletion & tombstone
       if (db) {
         if (isPermanent) {
           await deleteDoc(doc(db, 'digitalProducts', deleteProductTarget.productId)).catch(() => {});
@@ -351,7 +351,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
       };
 
       if (db) {
-        await setDoc(doc(db, 'digitalCategories', catId), sanitizeFirestoreData(catPayload), { merge: true }).catch(() => {});
+        await setDoc(doc(db, 'digitalCategories', catId), sanitizeSupabaseData(catPayload), { merge: true }).catch(() => {});
         await deleteDoc(doc(db, 'tombstones', `digital_category_${catId}`)).catch(() => {});
       }
 
@@ -922,12 +922,12 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                 </p>
               </div>
 
-              {/* File Upload to Firebase Storage */}
+              {/* File Upload to Supabase Storage */}
               <div className="space-y-2 p-3 rounded-xl bg-[#011426] border border-[#0682F4]/30">
                 <div className="flex items-center justify-between">
                   <label className="text-white font-semibold flex items-center gap-1.5">
                     <Upload className="w-4 h-4 text-[#08E6F9]" />
-                    <span>Upload Digital File to Firebase Storage (Ebook, PDF, Code, Video)</span>
+                    <span>Upload Digital File to Supabase Storage (Ebook, PDF, Code, Video)</span>
                   </label>
                   <span className="text-[10px] text-[#08E6F9] font-mono">Max 150MB</span>
                 </div>
@@ -947,7 +947,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                       <Upload className="w-4 h-4 text-[#08E6F9]" />
                     )}
                     <span className="font-semibold text-xs">
-                      {uploadingFile ? `Uploading to Firebase Storage (${uploadProgress}%)...` : 'Choose File from Computer'}
+                      {uploadingFile ? `Uploading to Supabase Storage (${uploadProgress}%)...` : 'Choose File from Computer'}
                     </span>
                   </label>
                 </div>
@@ -994,7 +994,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                     type="text"
                     value={editingProduct.externalFileUrl || ''}
                     onChange={(e) => setEditingProduct({ ...editingProduct, externalFileUrl: e.target.value })}
-                    placeholder="https://firebasestorage.googleapis.com/... or cloud link"
+                    placeholder="https://supabasestorage.googleapis.com/... or cloud link"
                     className="w-full bg-[#01213D] border border-[#0682F4]/20 rounded-lg p-2 text-white font-mono text-[11px] focus:outline-none focus:border-[#08E6F9]"
                   />
                 </div>
