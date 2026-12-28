@@ -1,97 +1,101 @@
 @import "tailwindcss";
 
+/* Nexovira editorial system — Swiss precision, warm luxury, electric-blue signal. */
 @theme {
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Syne', 'Plus Jakarta Sans', sans-serif;
-
-  /* Official Primary Brand Colors */
+  --font-sans: 'DM Sans', 'Plus Jakarta Sans', sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, serif;
   --color-nexo-electric-cyan: #08B3F8;
   --color-nexo-skyblue: #028BFA;
   --color-nexo-vibrantblue: #0169FA;
   --color-nexo-royalblue: #0148F2;
   --color-nexo-deepblue: #032FC8;
   --color-nexo-deepnavy: #14283F;
-
-  /* Supporting Surfaces & Neutrals */
   --color-nexo-white: #FFFFFF;
-  --color-nexo-softbg: #F7F8FA;
-  --color-nexo-lightgrey: #E8EDF2;
+  --color-nexo-softbg: #F5F4F0;
+  --color-nexo-lightgrey: #E8E7E2;
   --color-nexo-charcoal: #252B33;
   --color-nexo-darktext: #111827;
-  --color-nexo-mutedtext: #6B7280;
+  --color-nexo-mutedtext: #73777E;
 }
 
 :root {
   color-scheme: light;
-  --bg-surface: #F7F8FA;
-  --text-main: #111827;
+  --page: #f5f4f0;
+  --ink: #101820;
+  --muted: #73777e;
+  --line: rgba(16,24,32,.14);
+  --accent: #087cf2;
+  --surface: #fff;
+  --radius-card: 1.35rem;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
+* { box-sizing: border-box; }
+html { scroll-behavior: auto; background: var(--page); }
 body {
   margin: 0;
-  padding: 0;
-  background-color: #F7F8FA;
-  color: #111827;
-  font-family: var(--font-sans);
-  overflow-x: hidden;
+  min-width: 320px;
+  background: var(--page);
+  color: var(--ink);
+  font-family: 'DM Sans', 'Plus Jakarta Sans', sans-serif;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-
-/* Custom scrollbar matching Nexovira official brand palette */
-::-webkit-scrollbar {
-  width: 8px;
+::selection { background: #087cf2; color: #fff; }
+:focus-visible { outline: 2px solid #087cf2; outline-offset: 3px; }
+img, video { max-width: 100%; }
+img { height: auto; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+h1, h2, h3, .font-display {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: -.045em;
 }
+h1 { font-size: clamp(3.25rem, 8.5vw, 8.5rem); line-height: .88; font-weight: 600; }
+h2 { font-size: clamp(2.5rem, 5.8vw, 5.5rem); line-height: .94; font-weight: 600; }
+p { text-wrap: pretty; }
+a { color: inherit; }
+#root { min-height: 100vh; }
 
-::-webkit-scrollbar-track {
-  background: #F7F8FA;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #028BFA;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #0169FA;
-}
-
-/* Official Nexovira Brand Gradient Utilities */
-.nexo-brand-gradient {
-  background: linear-gradient(135deg, #08B3F8 0%, #028BFA 25%, #0169FA 50%, #0148F2 75%, #032FC8 100%);
-}
-
-.nexo-brand-gradient-hover:hover {
-  background: linear-gradient(135deg, #028BFA 0%, #0169FA 50%, #032FC8 100%);
-}
-
+/* Editorial surfaces and interaction primitives. */
+.nexo-brand-gradient { background: linear-gradient(120deg,#08b3f8 0%,#087cf2 48%,#032fc8 100%); }
 .nexo-brand-gradient-text {
-  background: linear-gradient(135deg, #08B3F8 0%, #0169FA 50%, #032FC8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  background: linear-gradient(120deg,#08b3f8,#0169fa 55%,#032fc8);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-
-.nexo-brand-gradient-subtle {
-  background: linear-gradient(135deg, rgba(8, 179, 248, 0.08) 0%, rgba(1, 105, 250, 0.05) 50%, rgba(3, 47, 200, 0.02) 100%);
-}
-
-/* Subtle clean grid texture for section backgrounds */
+.nexo-brand-gradient-subtle { background: linear-gradient(135deg,rgba(8,179,248,.11),rgba(1,105,250,.035)); }
 .nexo-clean-grid {
-  background-image: 
-    linear-gradient(to right, rgba(20, 40, 63, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 40, 63, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-image: linear-gradient(to right,rgba(16,24,32,.055) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(16,24,32,.055) 1px,transparent 1px);
+  background-size: 48px 48px;
 }
-
-/* Clean, crisp card borders */
 .nexo-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E8EDF2;
-  transition: all 0.2s ease-in-out;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s;
 }
-
-.nexo-card:hover {
-  border-color: #028BFA;
-  box-shadow: 0 10px 25px -5px rgba(1, 105, 250, 0.08);
+.nexo-card:hover { transform: translateY(-4px); border-color: rgba(8,124,242,.42); box-shadow: 0 22px 60px -38px rgba(16,24,32,.35); }
+.nexo-glass { background: rgba(255,255,255,.68); border: 1px solid rgba(255,255,255,.55); backdrop-filter: blur(18px); }
+.nexo-grain { position: relative; isolation: isolate; }
+.nexo-grain::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 }
+.nexo-marquee { overflow: hidden; white-space: nowrap; }
+.nexo-marquee-track { display: inline-flex; width: max-content; animation: nexo-marquee 32s linear infinite; }
+@keyframes nexo-marquee { to { transform: translateX(-50%); } }
+.nexo-reveal { opacity: 0; transform: translateY(24px); }
+.nexo-reveal.is-visible { opacity: 1; transform: translateY(0); transition: opacity .75s ease, transform .75s cubic-bezier(.2,.7,.2,1); }
+.nexo-magnetic { transition: transform .2s ease-out; }
 
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #e9e8e3; }
+::-webkit-scrollbar-thumb { background: #9ba4ae; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #087cf2; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .nexo-reveal { opacity: 1; transform: none; }
+}
