@@ -600,7 +600,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
     },
-    [user, profile, getAuthHeaders, fetchCustomerRequests, fetchExpertProjects, fetchManagementRequests]
+    [user, profile, getAuthHeaders, fetchCustomerRequests, fetchExpertProjects]
   );
 
   // Project Communication Updates
