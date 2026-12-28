@@ -1,176 +1,79 @@
-import {
-  ref,
-  uploadBytesResumable,
-  getDownloadURL,
-  deleteObject,
-} from 'firebase/storage';
-import { storage } from '../lib/firebase';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, getSupabaseAccessToken } from "../lib/supabaseRecords";
+import { compressImageUnder100KB } from "../lib/imageCompression";
 
-export interface UploadProgressCallback {
-  (progressPercent: number): void;
-}
-
+export interface UploadProgressCallback { (progressPercent: number): void; }
 export interface UploadedFileResult {
-  fileName: string;
-  fileSize: number;
-  fileType: string;
-  mimeType: string;
-  storagePath: string;
-  downloadUrl: string;
-  uploadedAt: string;
+  fileName: string; fileSize: number; fileType: string; mimeType: string;
+  storagePath: string; downloadUrl: string; uploadedAt: string;
 }
+const ALLOWED_DIGITAL_EXTENSIONS = [".pdf", ".epub", ".zip", ".doc", ".docx", ".mp4", ".mp3", ".xlsx", ".json", ".txt"];
+const MAX_DIGITAL_FILE_SIZE = 150 * 1024 * 1024;
+const MAX_IMAGE_FILE_SIZE = 10 * 1024 * 1024;
 
-const ALLOWED_DIGITAL_EXTENSIONS = ['.pdf', '.epub', '.zip', '.doc', '.docx', '.mp4', '.mp3', '.xlsx', '.json', '.txt'];
-const MAX_DIGITAL_FILE_SIZE = 150 * 1024 * 1024; // 150 MB
-
-const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg'];
-const MAX_IMAGE_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-
-/**
- * Validates and uploads digital file assets (ebooks, guides, documents, code templates) to Firebase Storage.
- */
-export async function uploadDigitalProductAsset(
-  file: File,
-  productId: string,
-  onProgress?: UploadProgressCallback
-): Promise<UploadedFileResult> {
-  if (!file) {
-    throw new Error('Please select a file to upload.');
-  }
-
-  // 1. File size check
-  if (file.size > MAX_DIGITAL_FILE_SIZE) {
-    throw new Error(`File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds maximum limit of 150MB.`);
-  }
-
-  // 2. Extension check
-  const originalName = file.name || 'document.pdf';
-  const lastDot = originalName.lastIndexOf('.');
-  const ext = lastDot !== -1 ? originalName.slice(lastDot).toLowerCase() : '';
-
-  if (!ALLOWED_DIGITAL_EXTENSIONS.includes(ext)) {
-    throw new Error(`Unsupported file type (${ext || 'unknown'}). Allowed formats: PDF, EPUB, ZIP, DOCX, MP3, MP4.`);
-  }
-
-  const cleanFileName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const safeId = (productId || `dp-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const storagePath = `protected/digital-products/${safeId}/${Date.now()}_${cleanFileName}`;
-
-  const storageRef = ref(storage, storagePath);
-  const metadata = {
-    contentType: file.type || 'application/octet-stream',
-    customMetadata: {
-      originalName,
-      productId: safeId,
-      uploadedAt: new Date().toISOString(),
-    },
-  };
-
-  const uploadTask = uploadBytesResumable(storageRef, file, metadata);
-
-  return new Promise<UploadedFileResult>((resolve, reject) => {
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        if (snapshot.totalBytes > 0 && onProgress) {
-          const percent = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-          onProgress(percent);
-        }
-      },
-      (error) => {
-        console.error('Firebase Storage Upload Failure:', error);
-        reject(new Error(`File upload failed: ${error.message || 'Storage error'}`));
-      },
-      async () => {
-        try {
-          const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-          const fileType = ext.replace('.', '') || 'pdf';
-          resolve({
-            fileName: originalName,
-            fileSize: file.size,
-            fileType,
-            mimeType: file.type || 'application/octet-stream',
-            storagePath,
-            downloadUrl,
-            uploadedAt: new Date().toISOString(),
-          });
-        } catch (err: unknown) {
-          reject(new Error(`Failed to retrieve download URL: ${err instanceof Error ? err.message : 'Unknown error'}`));
-        }
-      }
-    );
+function uploadObject(bucket: string, path: string, file: File, onProgress?: UploadProgressCallback): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", SUPABASE_URL + "/storage/v1/object/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"));
+    xhr.setRequestHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
+    const token = getSupabaseAccessToken();
+    if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = event => { if (event.lengthComputable && onProgress) onProgress(Math.round(event.loaded / event.total * 100)); };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Supabase Storage upload failed (" + xhr.status + "): " + xhr.responseText.slice(0, 300)));
+    xhr.onerror = () => reject(new Error("Network error while uploading to Supabase Storage."));
+    xhr.send(file);
   });
 }
-
-/**
- * Validates and uploads product images to Firebase Storage.
- */
-export async function uploadProductImage(
-  file: File,
-  productId: string,
-  onProgress?: UploadProgressCallback
-): Promise<{ downloadUrl: string; storagePath: string }> {
-  if (!file) {
-    throw new Error('Please select an image to upload.');
-  }
-
-  if (file.size > MAX_IMAGE_FILE_SIZE) {
-    throw new Error(`Image size exceeds 10MB limit.`);
-  }
-
-  const originalName = file.name || 'product.jpg';
-  const ext = originalName.slice(originalName.lastIndexOf('.')).toLowerCase();
-
-  if (!ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
-    throw new Error('Please provide an image in JPG, PNG, WEBP, GIF, or SVG format.');
-  }
-
-  const safeId = (productId || `prod-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const storagePath = `public/products/${safeId}/${Date.now()}_${originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-
-  const storageRef = ref(storage, storagePath);
-  const metadata = {
-    contentType: file.type || 'image/jpeg',
-  };
-
-  const uploadTask = uploadBytesResumable(storageRef, file, metadata);
-
-  return new Promise<{ downloadUrl: string; storagePath: string }>((resolve, reject) => {
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        if (snapshot.totalBytes > 0 && onProgress) {
-          const percent = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-          onProgress(percent);
-        }
-      },
-      (error) => {
-        console.error('Image Storage Upload Error:', error);
-        reject(new Error(`Image upload failed: ${error.message}`));
-      },
-      async () => {
-        try {
-          const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-          resolve({ downloadUrl, storagePath });
-        } catch (err: unknown) {
-          reject(new Error(`Failed to obtain image URL: ${err instanceof Error ? err.message : 'Unknown error'}`));
-        }
-      }
-    );
+async function createSignedUrl(bucket: string, path: string) {
+  const token = getSupabaseAccessToken();
+  const response = await fetch(SUPABASE_URL + "/storage/v1/object/sign/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+    method: "POST", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: 3600 }),
   });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.message || body.error || "Could not create a secure file link.");
+  const signed = body.signedURL || body.signedUrl;
+  return signed?.startsWith("http") ? signed : SUPABASE_URL + "/storage/v1" + signed;
 }
 
-/**
- * Safely deletes a file from Firebase Storage.
- */
+export async function uploadDigitalProductAsset(file: File, productId: string, onProgress?: UploadProgressCallback): Promise<UploadedFileResult> {
+  if (!file) throw new Error("Please select a file to upload.");
+  if (file.size > MAX_DIGITAL_FILE_SIZE) throw new Error("Digital file exceeds the 150 MB limit.");
+  const originalName = file.name || "digital-asset.pdf";
+  const dot = originalName.lastIndexOf(".");
+  const ext = dot >= 0 ? originalName.slice(dot).toLowerCase() : "";
+  if (!ALLOWED_DIGITAL_EXTENSIONS.includes(ext)) throw new Error("Unsupported file type. Allowed: PDF, EPUB, ZIP, DOCX, MP3, MP4, XLSX, JSON and TXT.");
+  const safeId = (productId || "unassigned").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const path = "digital-products/" + safeId + "/" + Date.now() + "_" + safeName;
+  await uploadObject("nexovira-private", path, file, onProgress);
+  const downloadUrl = await createSignedUrl("nexovira-private", path);
+  return { fileName: originalName, fileSize: file.size, fileType: ext.slice(1), mimeType: file.type || "application/octet-stream", storagePath: "private/" + path, downloadUrl, uploadedAt: new Date().toISOString() };
+}
+
+export async function uploadProductImage(file: File, productId: string, onProgress?: UploadProgressCallback): Promise<{ downloadUrl: string; storagePath: string }> {
+  if (!file) throw new Error("Please select an image.");
+  if (file.size > MAX_IMAGE_FILE_SIZE) throw new Error("Original image exceeds the 10 MB upload limit.");
+  const compressed = await compressImageUnder100KB(file);
+  if (compressed.size > 100 * 1024) throw new Error("Image compression did not meet the 100 KB limit.");
+  const safeId = (productId || "unassigned").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const path = "products/" + safeId + "/" + Date.now() + ".webp";
+  await uploadObject("nexovira-public", path, compressed, onProgress);
+  return { downloadUrl: SUPABASE_URL + "/storage/v1/object/public/nexovira-public/" + path.split("/").map(encodeURIComponent).join("/"), storagePath: "public/" + path };
+}
+
 export async function deleteStorageFile(storagePath: string): Promise<boolean> {
   if (!storagePath) return false;
+  const isPrivate = storagePath.startsWith("private/");
+  const bucket = isPrivate ? "nexovira-private" : "nexovira-public";
+  const path = storagePath.replace(/^(private|public)\//, "");
   try {
-    const fileRef = ref(storage, storagePath);
-    await deleteObject(fileRef);
+    const token = getSupabaseAccessToken();
+    const res = await fetch(SUPABASE_URL + "/storage/v1/object/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+      method: "DELETE", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, ...(token ? { Authorization: "Bearer " + token } : {}) },
+    });
+    if (!res.ok) throw new Error("Storage delete failed (" + res.status + "): " + (await res.text()).slice(0, 250));
     return true;
-  } catch (err) {
-    console.warn('Firebase Storage deletion note:', err);
-    return false;
-  }
+  } catch (error) { console.error("Supabase Storage deletion failed:", error); return false; }
 }
