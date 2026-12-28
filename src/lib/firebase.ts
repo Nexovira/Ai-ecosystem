@@ -4,10 +4,32 @@ import { initializeFirestore, getFirestore, doc, getDocFromServer, Firestore, se
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+// The committed applet config remains the fallback so existing installations keep
+// using the current Firebase project. Vite variables allow each deployment to
+// supply the same project settings without changing source code.
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
+const resolvedFirebaseConfig = {
+  ...firebaseConfig,
+  apiKey: viteEnv.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+  authDomain: viteEnv.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
+  projectId: viteEnv.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+  storageBucket: viteEnv.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
+  messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
+  appId: viteEnv.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
+  measurementId: viteEnv.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfig.measurementId,
+  firestoreDatabaseId: viteEnv.VITE_FIREBASE_FIRESTORE_DATABASE_ID || resolvedFirebaseConfig.firestoreDatabaseId,
+};
+
+const requiredFirebaseFields = ['apiKey', 'authDomain', 'projectId', 'appId'] as const;
+const missingFirebaseFields = requiredFirebaseFields.filter((field) => !resolvedFirebaseConfig[field]);
+if (missingFirebaseFields.length > 0) {
+  throw new Error(`Firebase configuration is incomplete: ${missingFirebaseFields.join(', ')}. Set the VITE_FIREBASE_* deployment variables or restore firebase-applet-config.json.`);
+}
+
 // Silence internal informational and stream timeout logs from Firebase SDK
 setLogLevel('error');
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+const app = getApps().length === 0 ? initializeApp(resolvedFirebaseConfig) : getApp();
 
 let dbInstance: Firestore;
 try {
@@ -79,12 +101,12 @@ export function handleFirestoreError(
 }
 
 // Connection test as required by skill
-export async function testConnection(): Promise<void> {
+export async function testConnection(): Promise<boolean> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+    console.error('Firebase Firestore connection check failed:', error);
+    return false;
   }
 }
