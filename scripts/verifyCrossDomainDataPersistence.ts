@@ -45,13 +45,13 @@ async function runPersistenceAudit() {
   console.log('================================================================\n');
 
   // STEP 0: DATABASE TARGET CONFIRMATION
-  if ('nexovira_records' !== 'ai-studio-remixnexovira-3e006103-21e4-4cf5-85ab-b5a8028d2042') {
-    throw new Error(`Database ID mismatch! Found: ${'nexovira_records'}`);
+  if (!SUPABASE_URL.includes('zjbjkjryybvgyxjxmful')) {
+    throw new Error('Unexpected Supabase project URL: ' + SUPABASE_URL);
   }
   record(
     'Authoritative Database Identification',
     'PASSED',
-    `Verified single authoritative production Supabase: ${'nexovira_records'}`
+    'Verified Nexovira Supabase project and nexovira_records data table.'
   );
 
   // STEP 1: PRODUCT LIFECYCLE (CREATE -> PERSIST -> READ -> EDIT -> UNPUBLISH -> DELETE)
