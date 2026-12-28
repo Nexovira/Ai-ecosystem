@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 import { CommissionRecord, PayoutRequest } from '../../types/affiliate';
 import { safeApiFetch } from '../../lib/apiClient';
-import { db } from '../../lib/firebase';
-import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { db } from "../../lib/supabaseRecords";
+import { collection, query, where, getDocs, limit } from "../../lib/supabaseRecords";
 
 export const AffiliateWalletPage: React.FC = () => {
   const { navigate } = useRouter();
@@ -79,7 +79,7 @@ export const AffiliateWalletPage: React.FC = () => {
       let loadedCommissions: CommissionRecord[] = (wBody.commissions || wBody.data?.commissions || []);
       let loadedPayouts: PayoutRequest[] = (pBody.payouts || pBody.data?.payouts || []);
 
-      // Layer 2: Dual-Layer Direct Firestore Fallback if empty or failed
+      // Layer 2: Dual-Layer Direct Supabase Fallback if empty or failed
       if (db && (loadedCommissions.length === 0 || loadedPayouts.length === 0)) {
         try {
           if (profile?.affiliateId && loadedCommissions.length === 0) {
@@ -106,7 +106,7 @@ export const AffiliateWalletPage: React.FC = () => {
             }
           }
         } catch (fsErr) {
-          console.warn('Direct Firestore affiliate ledger fallback notice:', fsErr);
+          console.warn('Direct Supabase affiliate ledger fallback notice:', fsErr);
         }
       }
 
