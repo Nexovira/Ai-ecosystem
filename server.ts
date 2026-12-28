@@ -59,7 +59,7 @@ function getSupabaseServerSecret(): string | null {
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
-  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || getSupabaseServerSecret() || process.env.SUPABASE_ACCESS_TOKEN || null);
+  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || getSupabaseServerSecret() || null);
   app.use((req: Request, _res: Response, next) => {
     const authorization = req.headers.authorization || '';
     const token = authorization.replace(/^Bearer\s+/i, '').trim() || null;
