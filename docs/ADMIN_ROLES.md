@@ -18,4 +18,4 @@ Only the Super Admin can send invitations through the `nexovira-invite-user` Edg
 
 ## Current implementation boundary
 
-The role tables, first-user Super Admin bootstrap, RLS checks and invitation Edge Function are deployed to the new Supabase project. The current web application still has Firebase-based authentication and therefore does not yet have a connected team-invitation screen. Do not treat the invitation screen or full module-by-module role enforcement as complete until the app's authentication migration and UI integration are merged and tested.
+The role tables, first-user Super Admin bootstrap, RLS checks and invitation Edge Function are deployed to the new Supabase project. The current web application still has Supabase-based authentication and therefore does not yet have a connected team-invitation screen. Do not treat the invitation screen or full module-by-module role enforcement as complete until the app's authentication migration and UI integration are merged and tested.
