@@ -6,6 +6,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
   query,
   where,
   limit as supabaseLimit,
@@ -35,40 +36,24 @@ export class TransactionAccountingService {
   private orderRefunds: Map<string, number> = new Map(); // orderId -> cumulativeRefunded
   private initialized: boolean = false;
 
-  constructor() {
-    this.initializeFromSupabase().catch(() => {
-      // Safe fallback to persistent in-memory store
-    });
-  }
+  constructor() {}
 
   private async initializeFromSupabase(): Promise<void> {
     if (this.initialized) return;
-    try {
-      // 1. Load transactions
-      const txSnap = await getDocs(query(collection(db, 'unifiedTransactions'), supabaseLimit(200)));
-      txSnap.forEach((d) => {
-        const tx = d.data() as UnifiedTransaction;
-        if (tx && tx.transactionId) {
-          this.transactions.set(tx.transactionId, tx);
-          if (tx.idempotencyKey) {
-            this.transactionsByIdempotency.set(tx.idempotencyKey, tx.transactionId);
-          }
-        }
-      });
-
-      // 2. Load journal
-      const jSnap = await getDocs(query(collection(db, 'accountingJournal'), supabaseLimit(200)));
-      jSnap.forEach((d) => {
-        const entry = d.data() as JournalEntry;
-        if (entry && entry.journalEntryId) {
-          this.journal.set(entry.journalEntryId, entry);
-        }
-      });
-    } catch {
-      // Supabase unconfigured / network fallback
-    } finally {
-      this.initialized = true;
-    }
+    const txSnap = await getDocs(query(collection(db, 'unifiedTransactions'), supabaseLimit(200)));
+    txSnap.forEach((entry) => {
+      const transaction = entry.data() as UnifiedTransaction;
+      if (transaction?.transactionId) {
+        this.transactions.set(transaction.transactionId, transaction);
+        if (transaction.idempotencyKey) this.transactionsByIdempotency.set(transaction.idempotencyKey, transaction.transactionId);
+      }
+    });
+    const journalSnapshot = await getDocs(query(collection(db, 'accountingJournal'), supabaseLimit(200)));
+    journalSnapshot.forEach((entry) => {
+      const journalEntry = entry.data() as JournalEntry;
+      if (journalEntry?.journalEntryId) this.journal.set(journalEntry.journalEntryId, journalEntry);
+    });
+    this.initialized = true;
   }
 
   // ==========================================
@@ -80,12 +65,19 @@ export class TransactionAccountingService {
   ): Promise<UnifiedTransaction> {
     await this.initializeFromSupabase();
 
-    // Idempotency check: prevent duplicate financial transactions
-    if (params.idempotencyKey && this.transactionsByIdempotency.has(params.idempotencyKey)) {
-      const existingId = this.transactionsByIdempotency.get(params.idempotencyKey)!;
-      const existingTx = this.transactions.get(existingId);
-      if (existingTx) {
-        return existingTx;
+    // Check the durable ledger before consulting the process-local cache.
+    if (params.idempotencyKey) {
+      const existingSnapshot = await getDocs(query(
+        collection(db, 'unifiedTransactions'),
+        where('idempotencyKey', '==', params.idempotencyKey),
+        supabaseLimit(1),
+      ));
+      const existingRow = existingSnapshot.docs[0];
+      if (existingRow) {
+        const existingTransaction = existingRow.data() as UnifiedTransaction;
+        this.transactions.set(existingTransaction.transactionId, existingTransaction);
+        this.transactionsByIdempotency.set(params.idempotencyKey, existingTransaction.transactionId);
+        return existingTransaction;
       }
     }
 
@@ -106,19 +98,9 @@ export class TransactionAccountingService {
       postedAt: params.postedAt || now,
     };
 
-    // Store in memory
+    await setDoc(doc(db, 'unifiedTransactions', transactionId), tx);
     this.transactions.set(transactionId, tx);
-    if (tx.idempotencyKey) {
-      this.transactionsByIdempotency.set(tx.idempotencyKey, transactionId);
-    }
-
-    // Persist to Supabase asynchronously
-    try {
-      await setDoc(doc(db, 'unifiedTransactions', transactionId), tx);
-    } catch {
-      // Memory fallback
-    }
-
+    if (tx.idempotencyKey) this.transactionsByIdempotency.set(tx.idempotencyKey, transactionId);
     return tx;
   }
 
@@ -138,6 +120,21 @@ export class TransactionAccountingService {
     metadata?: Record<string, unknown>;
   }): Promise<JournalEntry> {
     await this.initializeFromSupabase();
+
+    const existingJournalSnapshot = await getDocs(query(
+      collection(db, 'accountingJournal'),
+      where('sourceTransactionId', '==', params.sourceTransactionId),
+      supabaseLimit(1),
+    ));
+    const existingJournalRow = existingJournalSnapshot.docs[0];
+    if (existingJournalRow) {
+      const existingJournal = existingJournalRow.data() as JournalEntry;
+      if (!existingJournal.isBalanced || existingJournal.status !== 'POSTED') {
+        throw new Error('An existing journal for this transaction is not balanced or posted.');
+      }
+      this.journal.set(existingJournal.journalEntryId, existingJournal);
+      return existingJournal;
+    }
 
     const now = new Date().toISOString();
     const datePrefix = now.slice(0, 10).replace(/-/g, '');
@@ -167,6 +164,7 @@ export class TransactionAccountingService {
 
     // Invariant: Debits MUST equal Credits
     const isBalanced = Math.abs(totalDebit - totalCredit) < 0.001;
+    if (!isBalanced) throw new Error('Journal entry is unbalanced and cannot be posted.');
 
     const entry: JournalEntry = {
       id: journalEntryId,
@@ -188,28 +186,25 @@ export class TransactionAccountingService {
       metadata: params.metadata,
     };
 
-    this.journal.set(journalEntryId, entry);
+    const linkedSnapshot = await getDoc(doc(db, 'unifiedTransactions', params.sourceTransactionId));
+    const linkedTransaction = linkedSnapshot.exists() ? linkedSnapshot.data() as UnifiedTransaction : null;
+    const linkedTx = linkedTransaction || this.transactions.get(params.sourceTransactionId);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'accountingJournal', journalEntryId), entry);
+    if (linkedTx) {
+      batch.update(doc(db, 'unifiedTransactions', linkedTx.transactionId), {
+        journalEntryId,
+        updatedAt: now,
+      });
+    }
+    await batch.commit();
 
-    // Link back to transaction if present
-    const linkedTx = this.transactions.get(params.sourceTransactionId);
+    this.journal.set(journalEntryId, entry);
     if (linkedTx) {
       linkedTx.journalEntryId = journalEntryId;
       linkedTx.updatedAt = now;
       this.transactions.set(linkedTx.transactionId, linkedTx);
     }
-
-    try {
-      await setDoc(doc(db, 'accountingJournal', journalEntryId), entry);
-      if (linkedTx) {
-        await updateDoc(doc(db, 'unifiedTransactions', linkedTx.transactionId), {
-          journalEntryId,
-          updatedAt: now,
-        });
-      }
-    } catch {
-      // Memory fallback
-    }
-
     return entry;
   }
 
@@ -222,27 +217,25 @@ export class TransactionAccountingService {
     journalEntry: JournalEntry;
   }> {
     const grossTotal = roundMoney(order.total);
-    const orderRef = order.orderReference;
-    const paymentRef = order.paymentReference || `PAY-${order.orderId}`;
+    const paymentReference = order.paymentReference || `PAY-${order.orderId}`;
 
-    // 1. Record primary ORDER_PAYMENT transaction
     const paymentTx = await this.recordTransaction({
-      transactionReference: paymentRef,
+      transactionReference: paymentReference,
       transactionType: 'ORDER_PAYMENT',
       sourceSystem: 'COMMERCE_MARKETPLACE',
       sourceEntityType: 'ORDER',
       sourceEntityId: order.orderId,
       orderId: order.orderId,
-      orderReference: orderRef,
+      orderReference: order.orderReference,
       paymentId: order.paymentId,
-      paymentReference: paymentRef,
+      paymentReference,
       customerId: order.customerId,
       initiatorActorId: order.customerId,
       amount: grossTotal,
       currency: order.currency || 'NGN',
       status: 'COMPLETED',
       paymentProvider: 'PAYSTACK',
-      providerTransactionReference: paymentRef,
+      providerTransactionReference: paymentReference,
       idempotencyKey: `ord_pay_tx_${order.orderId}`,
       metadata: {
         paymentMethod: paymentMethod || 'card',
@@ -253,55 +246,40 @@ export class TransactionAccountingService {
       },
     });
 
-    // 2. Derive platform revenue vs seller liabilities
-    // Standard rule: 10% platform fee on items subtotal, 90% merchant earnings, plus delivery fee to seller/courier
-    const itemsSubtotal = roundMoney(order.subtotal || grossTotal - (order.deliveryFee || 0));
-    const platformCommission = roundMoney(itemsSubtotal * 0.10);
-    const sellerNetEarnings = roundMoney(grossTotal - platformCommission);
-
-    // 3. Balanced Double-Entry Journal:
-    // Debit: ASSET_CASH_GATEWAY (Full gross cash held by Paystack)
-    // Credit: LIABILITY_WALLET_AVAILABLE (Earnings credited to sellers)
-    // Credit: REVENUE_MARKETPLACE_COMMISSION (Nexovira 10% platform revenue)
-    const journalLines: JournalLine[] = [
-      {
-        accountId: 'ASSET_CASH_GATEWAY',
-        accountName: 'Gateway Escrow / Cash In Transit',
-        debit: grossTotal,
-        credit: 0,
-        currency: order.currency || 'NGN',
-        description: `Customer payment received for Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-      {
-        accountId: 'LIABILITY_WALLET_AVAILABLE',
-        accountName: 'Merchant & Seller Wallet Available Balances',
-        debit: 0,
-        credit: sellerNetEarnings,
-        currency: order.currency || 'NGN',
-        description: `Net earnings credited to merchant wallets for Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-      {
-        accountId: 'REVENUE_MARKETPLACE_COMMISSION',
-        accountName: 'Nexovira Platform Marketplace Commission',
-        debit: 0,
-        credit: platformCommission,
-        currency: order.currency || 'NGN',
-        description: `Platform 10% commission on Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-    ];
-
+    // The order is paid but not yet fulfilled; hold the received funds as a customer prepayment.
+    // No seller split or platform commission is assumed because Nexovira manages the catalogue directly.
     const journalEntry = await this.postJournalEntry({
       sourceTransactionId: paymentTx.transactionId,
       sourceTransactionType: 'ORDER_PAYMENT',
       sourceSystem: 'COMMERCE_MARKETPLACE',
-      description: `Customer checkout settlement for order ${orderRef}`,
+      description: `Customer payment received for Order ${order.orderReference}; held pending fulfilment.`,
       currency: order.currency || 'NGN',
-      lines: journalLines,
-      createdBy: 'SYSTEM_COMMERCE',
-      metadata: { orderId: order.orderId, orderReference: orderRef },
+      createdBy: order.customerId,
+      lines: [
+        {
+          accountId: 'ASSET_CASH_GATEWAY',
+          accountName: 'Cash held by payment gateway',
+          debit: grossTotal,
+          credit: 0,
+          currency: order.currency || 'NGN',
+          description: `Payment received for Order ${order.orderReference}`,
+          relatedEntityId: order.orderId,
+        },
+        {
+          accountId: 'LIABILITY_CUSTOMER_PREPAYMENT',
+          accountName: 'Customer prepayments awaiting fulfilment',
+          debit: 0,
+          credit: grossTotal,
+          currency: order.currency || 'NGN',
+          description: `Funds held until Order ${order.orderReference} is fulfilled`,
+          relatedEntityId: order.orderId,
+        },
+      ],
+      metadata: {
+        orderId: order.orderId,
+        paymentReference,
+        accountingBasis: 'customer-prepayment-until-fulfilment',
+      },
     });
 
     return { paymentTx, journalEntry };

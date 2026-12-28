@@ -744,14 +744,11 @@ export class DigitalProductService {
   ): Promise<DigitalEntitlement> {
     await this.init();
 
-    const product = this.productsCache.get(productId);
+    const product = await this.getProductById(productId);
     if (!product) throw new Error('Target digital product was not found.');
 
-    for (const entitlement of this.entitlementsCache.values()) {
-      if (entitlement.userId === userId && entitlement.productId === productId && entitlement.status === 'ACTIVE') {
-        return entitlement;
-      }
-    }
+    const existingEntitlement = await this.getUserEntitlementForProduct(userId, productId);
+    if (existingEntitlement) return existingEntitlement;
 
     const now = new Date().toISOString();
     const entitlementId = ('ent-' + orderId + '-' + productId).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 240);
@@ -780,7 +777,13 @@ export class DigitalProductService {
     const batch = writeBatch(db);
     batch.set(doc(db, 'digitalEntitlements', entitlementId), entitlement);
     batch.update(doc(db, 'digitalProducts', productId), { salesCount: updatedProduct.salesCount, updatedAt: now });
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (error) {
+      const concurrentlyGranted = await this.getUserEntitlementForProduct(userId, productId);
+      if (concurrentlyGranted) return concurrentlyGranted;
+      throw error;
+    }
 
     this.entitlementsCache.set(entitlementId, entitlement);
     this.productsCache.set(productId, updatedProduct);
@@ -789,26 +792,13 @@ export class DigitalProductService {
       recipientUserId: userId,
       type: 'ORDER_CONFIRMED',
       category: 'ORDER',
-      title: 'Digital Content Available',
-      message: `Your copy of "${product.title}" has been unlocked in your Digital Library. You can access and download your files anytime.`,
+      title: 'Digital Publication Available',
+      message: `Your copy of "${product.title}" is available in your Digital Library.`,
       relatedEntityType: 'MARKETPLACE',
       relatedEntityId: productId,
       actionUrl: '/account/digital-library',
       priority: 'HIGH',
       idempotencyKey: `ent_grant_${entitlementId}`,
-    }).catch(() => {});
-
-    notificationService.dispatch({
-      recipientUserId: product.creatorId,
-      type: 'SELLER_PAYMENT_RECEIVED',
-      category: 'MARKETPLACE',
-      title: `Digital Sale: ${product.title}`,
-      message: `A customer purchased your digital publication "${product.title}".`,
-      relatedEntityType: 'MARKETPLACE',
-      relatedEntityId: productId,
-      actionUrl: '/management/digital-products',
-      priority: 'NORMAL',
-      idempotencyKey: `creator_sale_${entitlementId}`,
     }).catch(() => {});
 
     return entitlement;

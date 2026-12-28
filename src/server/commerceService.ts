@@ -199,9 +199,8 @@ export class CommerceService {
     originUrl: string;
     referralCode?: string;
   }): Promise<CheckoutInitializeResponse> {
-    const { calculation, errors } = await this.validateAndCalculate(params.items);
-
-    if (errors.length > 0) {
+    if (process.env.NODE_ENV === 'production' &&
+        (!process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET_KEY.includes('placeholder'))) {
       return {
         success: false,
         orderId: '',
@@ -212,11 +211,12 @@ export class CommerceService {
         currency: 'NGN',
         provider: 'PAYSTACK',
         environment: 'test',
-        error: errors.join('. '),
+        error: 'Payments are disabled until PAYSTACK_SECRET_KEY is configured in the server environment.',
       };
     }
 
-    if (calculation.items.length === 0) {
+    const { calculation, errors } = await this.validateAndCalculate(params.items);
+    if (errors.length > 0 || calculation.items.length === 0) {
       return {
         success: false,
         orderId: '',
@@ -227,7 +227,7 @@ export class CommerceService {
         currency: 'NGN',
         provider: 'PAYSTACK',
         environment: 'test',
-        error: 'No valid items found in order.',
+        error: errors.join('. ') || 'No valid items found in order.',
       };
     }
 
@@ -239,24 +239,21 @@ export class CommerceService {
     const paymentReference = `NEXO-TXN-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
     const paymentId = `pay_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-    const sellerIds = Array.from(new Set(calculation.items.map((i) => i.sellerId)));
-
-    // Generate Order Items with immutable historical price snapshots
-    const orderItems: OrderItem[] = calculation.items.map((it, idx) => ({
-      orderItemId: `${orderId}-item-${idx + 1}`,
+    const orderItems: OrderItem[] = calculation.items.map((item, index) => ({
+      orderItemId: `${orderId}-item-${index + 1}`,
       orderId,
       customerId: params.userId,
-      productId: it.productId,
-      sellerId: it.sellerId,
-      productNameSnapshot: it.name,
-      skuSnapshot: it.sku,
-      imageSnapshot: it.image,
-      unitPrice: it.unitPrice,
-      quantity: it.quantity,
-      currency: it.currency,
-      variantId: it.variantId,
-      variantSnapshot: it.variantName,
-      itemTotal: it.itemTotal,
+      productId: item.productId,
+      sellerId: item.sellerId,
+      productNameSnapshot: item.name,
+      skuSnapshot: item.sku,
+      imageSnapshot: item.image,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      currency: item.currency,
+      variantId: item.variantId,
+      variantSnapshot: item.variantName,
+      itemTotal: item.itemTotal,
       createdAt: now,
     }));
 
@@ -277,13 +274,13 @@ export class CommerceService {
       paymentProvider: 'PAYSTACK',
       deliveryInfo: params.deliveryInfo,
       items: orderItems,
-      sellerIds,
+      sellerIds: [],
       referralCode: params.referralCode,
       createdAt: now,
       updatedAt: now,
     };
 
-    const isLiveKey = Boolean(process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY.startsWith('sk_live_'));
+    const isLiveKey = Boolean(process.env.PAYSTACK_SECRET_KEY?.startsWith('sk_live_'));
     const paymentRecord: PaymentRecord = {
       paymentId,
       orderId,
@@ -298,25 +295,53 @@ export class CommerceService {
       updatedAt: now,
     };
 
-    // Store in memory cache
+    // Persist the complete order before opening the payment gateway. Never treat memory as durable storage.
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'orders', orderId), sanitizeSupabaseData(newOrder));
+    batch.set(doc(db, 'payments', paymentId), sanitizeSupabaseData(paymentRecord));
+    for (const item of orderItems) {
+      batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeSupabaseData(item));
+    }
+    await batch.commit();
+
     this.ordersCache.unshift(newOrder);
     this.paymentsCache.unshift(paymentRecord);
     this.orderItemsCache.push(...orderItems);
 
-    // Sync to Supabase persistently
-    try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'orders', orderId), sanitizeSupabaseData(newOrder));
-      batch.set(doc(db, 'payments', paymentId), sanitizeSupabaseData(paymentRecord));
-      for (const item of orderItems) {
-        batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeSupabaseData(item));
-      }
-      await batch.commit();
-    } catch (dbErr) {
-      console.warn('Orders Supabase sync fallback to authoritative server memory:', dbErr);
+    const callbackUrl = `${params.originUrl}/checkout/verify`;
+    const gatewayResult = await paymentGateway.initializePayment('PAYSTACK', {
+      amount: calculation.total,
+      currency: calculation.currency,
+      email: params.customerEmail,
+      reference: paymentReference,
+      callbackUrl,
+      metadata: { orderId, orderReference, userId: params.userId },
+    });
+
+    if (!gatewayResult.success || !gatewayResult.authorizationUrl) {
+      const failedAt = new Date().toISOString();
+      const failedBatch = writeBatch(db);
+      failedBatch.update(doc(db, 'payments', paymentId), {
+        status: 'FAILED',
+        gatewayResponse: gatewayResult.message || 'Payment gateway initialization failed.',
+        updatedAt: failedAt,
+      });
+      failedBatch.update(doc(db, 'orders', orderId), { paymentStatus: 'FAILED', updatedAt: failedAt });
+      await failedBatch.commit();
+      return {
+        success: false,
+        orderId,
+        orderReference,
+        paymentReference,
+        paymentId,
+        amount: calculation.total,
+        currency: calculation.currency,
+        provider: 'PAYSTACK',
+        environment: gatewayResult.isTestMode ? 'test' : 'live',
+        error: gatewayResult.message || 'Payment gateway initialization failed.',
+      };
     }
 
-    // Dispatch real in-app order creation notification for buyer
     notificationService.dispatch({
       recipientUserId: params.userId,
       type: 'ORDER_CREATED',
@@ -329,37 +354,6 @@ export class CommerceService {
       priority: 'NORMAL',
       idempotencyKey: `order_created_${orderId}`,
     }).catch(() => {});
-
-    // Dispatch notification to each merchant
-    for (const sellerId of sellerIds) {
-      notificationService.dispatch({
-        recipientUserId: sellerId,
-        type: 'NEW_ORDER',
-        category: 'MARKETPLACE',
-        title: `New Customer Order: ${newOrder.orderReference}`,
-        message: `A new customer order including items from your merchant inventory has been initiated.`,
-        relatedEntityType: 'ORDER',
-        relatedEntityId: orderId,
-        actionUrl: '/management/orders',
-        priority: 'NORMAL',
-        idempotencyKey: `seller_order_init_${orderId}_${sellerId}`,
-      }).catch(() => {});
-    }
-
-    // Call payment provider to initialize payment session
-    const callbackUrl = `${params.originUrl}/checkout/verify`;
-    const gatewayResult = await paymentGateway.initializePayment('PAYSTACK', {
-      amount: calculation.total,
-      currency: calculation.currency,
-      email: params.customerEmail,
-      reference: paymentReference,
-      callbackUrl,
-      metadata: {
-        orderId,
-        orderReference,
-        userId: params.userId,
-      },
-    });
 
     return {
       success: true,
@@ -375,13 +369,10 @@ export class CommerceService {
     };
   }
 
-  /**
-   * Verifies a payment reference directly with the payment provider,
-   * performs idempotent confirmation, updates the order, and deducts inventory.
-   */
   async verifyPaymentAndFulfill(
     reference: string,
-    orderId?: string
+    orderId?: string,
+    requestingUserId?: string
   ): Promise<PaymentVerifyResponse> {
     if (!reference) {
       return {
@@ -396,37 +387,22 @@ export class CommerceService {
       };
     }
 
-    // 1. Locate the order by paymentReference or orderId
     let order: Order | null = null;
     let targetOrderId = orderId;
-
-    try {
-      if (targetOrderId) {
-        const orderSnap = await getDoc(doc(db, 'orders', targetOrderId));
-        if (orderSnap.exists()) {
-          order = orderSnap.data() as Order;
-        }
+    if (targetOrderId) {
+      const orderSnapshot = await getDoc(doc(db, 'orders', targetOrderId));
+      if (orderSnapshot.exists()) {
+        order = orderSnapshot.data() as Order;
+        if (!order.orderId) order.orderId = orderSnapshot.id;
       }
-
-      if (!order) {
-        const q = query(collection(db, 'orders'), where('paymentReference', '==', reference));
-        const qSnap = await getDocs(q);
-        if (!qSnap.empty) {
-          order = qSnap.docs[0].data() as Order;
-          targetOrderId = order.orderId;
-        }
-      }
-    } catch (err) {
-      console.warn('Error fetching order for verification:', err);
     }
-
     if (!order) {
-      const fromCache = this.ordersCache.find(
-        (o) => o.paymentReference === reference || o.orderId === targetOrderId
-      );
-      if (fromCache) {
-        order = fromCache;
-        targetOrderId = fromCache.orderId;
+      const snapshot = await getDocs(query(collection(db, 'orders'), where('paymentReference', '==', reference)));
+      const first = snapshot.docs[0];
+      if (first) {
+        order = first.data() as Order;
+        if (!order.orderId) order.orderId = first.id;
+        targetOrderId = order.orderId;
       }
     }
 
@@ -442,45 +418,52 @@ export class CommerceService {
         error: 'Order associated with this payment reference was not found.',
       };
     }
-
-    // 2. IDEMPOTENCY CHECK:
-    // If order is already PAYMENT_CONFIRMED/SUCCESS, return immediately without re-deducting stock!
-    if (order.paymentStatus === 'SUCCESS') {
+    if (!order.paymentReference || order.paymentReference !== reference) {
       return {
-        success: true,
-        paymentStatus: 'SUCCESS',
+        success: false,
+        paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
         orderId: order.orderId,
         orderReference: order.orderReference,
         amount: order.total,
         currency: order.currency,
-        order,
+        error: 'Payment reference does not match this order.',
+      };
+    }
+    if (requestingUserId && order.customerId !== requestingUserId) {
+      return {
+        success: false,
+        paymentStatus: order.paymentStatus,
+        orderStatus: order.orderStatus,
+        orderId: order.orderId,
+        orderReference: order.orderReference,
+        amount: order.total,
+        currency: order.currency,
+        error: 'This payment reference does not belong to your account.',
       };
     }
 
-    // 3. Verify directly with payment provider
-    const verifyResult = await paymentGateway.verifyPayment('PAYSTACK', reference);
-
+    const alreadyPaid = order.paymentStatus === 'SUCCESS';
     const now = new Date().toISOString();
+    const verifyResult = alreadyPaid ? null : await paymentGateway.verifyPayment('PAYSTACK', reference);
 
-    if (!verifyResult.success || verifyResult.status !== 'SUCCESS') {
-      // Payment failed or was cancelled
+    if (verifyResult && (!verifyResult.success || verifyResult.status !== 'SUCCESS')) {
       const finalStatus = verifyResult.status === 'CANCELLED' ? 'CANCELLED' : 'FAILED';
-      try {
-        if (order.paymentId) {
-          await updateDoc(doc(db, 'payments', order.paymentId), {
-            status: finalStatus,
-            gatewayResponse: verifyResult.gatewayResponse || 'Verification rejected',
-            updatedAt: now,
-          });
-        }
-        await updateDoc(doc(db, 'orders', targetOrderId), {
-          paymentStatus: finalStatus,
+      const batch = writeBatch(db);
+      if (order.paymentId) {
+        batch.update(doc(db, 'payments', order.paymentId), {
+          status: finalStatus,
+          gatewayResponse: verifyResult.gatewayResponse || 'Verification rejected',
           updatedAt: now,
         });
-      } catch {
-        // Status handled in memory
       }
+      batch.update(doc(db, 'orders', targetOrderId), { paymentStatus: finalStatus, updatedAt: now });
+      await batch.commit();
+
+      const failedOrder: Order = { ...order, paymentStatus: finalStatus, updatedAt: now };
+      const failedIndex = this.ordersCache.findIndex((entry) => entry.orderId === targetOrderId);
+      if (failedIndex >= 0) this.ordersCache[failedIndex] = failedOrder;
+      else this.ordersCache.unshift(failedOrder);
 
       return {
         success: false,
@@ -494,193 +477,95 @@ export class CommerceService {
       };
     }
 
-    // 4. Payment verification SUCCESSFUL:
-    // Atomically confirm order, update payment, and deduct product inventory safely
-    const confirmedOrder: Order = {
+    const confirmedOrder: Order = alreadyPaid ? order : {
       ...order,
       paymentStatus: 'SUCCESS',
       orderStatus: 'PAYMENT_CONFIRMED',
-      paidAt: verifyResult.paidAt || now,
+      paidAt: verifyResult?.paidAt || now,
       updatedAt: now,
     };
 
-    // Update order in memory cache
-    const orderIdx = this.ordersCache.findIndex((o) => o.orderId === targetOrderId);
-    if (orderIdx >= 0) {
-      this.ordersCache[orderIdx] = confirmedOrder;
-    } else {
-      this.ordersCache.unshift(confirmedOrder);
-    }
-
-    try {
+    if (!alreadyPaid) {
       const batch = writeBatch(db);
-
-      // Update Order
       batch.update(doc(db, 'orders', targetOrderId), {
         paymentStatus: 'SUCCESS',
         orderStatus: 'PAYMENT_CONFIRMED',
-        paidAt: verifyResult.paidAt || now,
+        paidAt: verifyResult?.paidAt || now,
         updatedAt: now,
       });
-
-      // Update Payment Record
       if (order.paymentId) {
         batch.update(doc(db, 'payments', order.paymentId), {
           status: 'SUCCESS',
-          paymentMethod: verifyResult.channel || 'card',
-          channel: verifyResult.channel || 'card',
-          gatewayResponse: verifyResult.gatewayResponse || 'Approved',
+          paymentMethod: verifyResult?.channel || 'card',
+          channel: verifyResult?.channel || 'card',
+          gatewayResponse: verifyResult?.gatewayResponse || 'Approved',
           verifiedAt: now,
           updatedAt: now,
         });
       }
 
-      // Atomically reduce inventory for each purchased item
       for (const item of order.items) {
-        try {
-          const productRef = doc(db, 'products', item.productId);
-          const pSnap = await getDoc(productRef);
-          if (pSnap.exists()) {
-            const pData = pSnap.data() as Product;
-            const currentStock = Math.max(0, Number(pData.stockQuantity) || 0);
-            const newStock = Math.max(0, currentStock - item.quantity);
-            const newAvailability =
-              newStock === 0 ? 'OUT_OF_STOCK' : newStock <= 3 ? 'LOW_STOCK' : 'IN_STOCK';
-
-            batch.update(productRef, {
-              stockQuantity: newStock,
-              availabilityStatus: newAvailability,
-              updatedAt: now,
-            });
-          }
-        } catch {
-          // Handled in memory
-        }
+        const productRef = doc(db, 'products', item.productId);
+        const productSnapshot = await getDoc(productRef);
+        if (!productSnapshot.exists()) continue;
+        const product = productSnapshot.data() as Product;
+        const currentStock = Math.max(0, Number(product.stockQuantity) || 0);
+        const newStock = Math.max(0, currentStock - item.quantity);
+        const availabilityStatus = newStock === 0 ? 'OUT_OF_STOCK' : newStock <= 3 ? 'LOW_STOCK' : 'IN_STOCK';
+        batch.update(productRef, { stockQuantity: newStock, availabilityStatus, updatedAt: now });
       }
-
       await batch.commit();
-    } catch {
-      // Payment verified and saved to server memory
     }
 
-    // 5. Clean up customer's shopping cart subcollection
+    const orderIndex = this.ordersCache.findIndex((entry) => entry.orderId === targetOrderId);
+    if (orderIndex >= 0) this.ordersCache[orderIndex] = confirmedOrder;
+    else this.ordersCache.unshift(confirmedOrder);
+
     try {
-      const cartQuery = collection(db, 'users', order.customerId, 'cart');
-      const cartSnap = await getDocs(cartQuery);
-      if (!cartSnap.empty) {
+      const cartSnapshot = await getDocs(collection(db, 'users', order.customerId, 'cart'));
+      if (!cartSnapshot.empty) {
         const cartBatch = writeBatch(db);
-        cartSnap.forEach((d) => cartBatch.delete(d.ref));
+        cartSnapshot.forEach((entry) => cartBatch.delete(entry.ref));
         await cartBatch.commit();
       }
-    } catch (cartErr) {
-      console.warn('Cart cleanup notification:', cartErr);
+    } catch (cartError) {
+      console.warn('Cart cleanup failed after confirmed payment:', cartError);
     }
 
-    // 5b. Authoritative Digital Entitlements Grant
+    // These side effects are idempotent and must be retried if a previous attempt failed.
     for (const item of order.items) {
-      try {
-        const dp = await digitalProductService.getProductById(item.productId);
-        if (dp) {
-          await digitalProductService.grantEntitlement(
-            order.customerId,
-            dp.productId,
-            targetOrderId,
-            order.orderReference
-          );
-        }
-      } catch (dpErr) {
-        console.warn(`Digital entitlement grant notice for ${item.productId}:`, dpErr);
+      const digitalProduct = await digitalProductService.getProductById(item.productId);
+      if (digitalProduct) {
+        await digitalProductService.grantEntitlement(
+          order.customerId,
+          digitalProduct.productId,
+          targetOrderId,
+          order.orderReference
+        );
       }
     }
 
-    // 6. Record affiliate commission if valid referralCode was attached
     if (order.referralCode) {
-      try {
-        await affiliateService.recordMarketplaceCommission({
-          orderId: targetOrderId,
-          orderReference: order.orderReference,
-          customerUserId: order.customerId,
-          grossAmount: order.total,
-          items: order.items.map((it) => ({
-            productId: it.productId,
-            price: it.unitPrice,
-            quantity: it.quantity,
-            title: it.productNameSnapshot,
-          })),
-          referralCode: order.referralCode,
-        });
-      } catch (commErr) {
-        console.warn('Affiliate commission calculation notice:', commErr);
-      }
+      await affiliateService.recordMarketplaceCommission({
+        orderId: targetOrderId,
+        orderReference: order.orderReference,
+        customerUserId: order.customerId,
+        grossAmount: order.total,
+        items: order.items.map((item) => ({
+          productId: item.productId,
+          price: item.unitPrice,
+          quantity: item.quantity,
+          title: item.productNameSnapshot,
+        })),
+        referralCode: order.referralCode,
+      });
     }
 
-    // 6b. Credit Seller and Creator Earnings into Authoritative Wallet Ledger
-    for (const item of order.items) {
-      try {
-        const itemGross = roundMoney(item.unitPrice * item.quantity);
-        // Standard 10% platform commission fee, 90% net earnings
-        const netEarnings = roundMoney(itemGross * 0.90);
+    await transactionAccountingService.recordConfirmedOrderFinancials(
+      confirmedOrder,
+      verifyResult?.channel || order.paymentProvider || 'PAYSTACK'
+    );
 
-        const dp = await digitalProductService.getProductById(item.productId);
-        if (dp && dp.creatorId) {
-          // Creator Digital Earnings
-          const creatorWallet = await walletService.getOrCreateWallet(
-            dp.creatorId,
-            'CREATOR',
-            'CREATOR_EARNINGS',
-            dp.creatorName || 'Digital Creator'
-          );
-          await walletService.postLedgerEntry({
-            walletId: creatorWallet.walletId,
-            entryType: 'CREDIT',
-            direction: 'CREDIT',
-            balanceCategory: 'AVAILABLE',
-            amount: netEarnings,
-            sourceType: 'DIGITAL_SALE',
-            sourceReferenceId: targetOrderId,
-            description: `Digital content sale net earnings: ${dp.title} (Qty: ${item.quantity})`,
-            actorId: 'SYSTEM',
-            idempotencyKey: `creator_earn_${targetOrderId}_${dp.productId}`,
-            metadata: { orderReference: order.orderReference, gross: itemGross, platformFee: roundMoney(itemGross - netEarnings) },
-          });
-        } else if (item.sellerId) {
-          // Marketplace Merchant Earnings
-          const sellerWallet = await walletService.getOrCreateWallet(
-            item.sellerId,
-            'SELLER',
-            'SELLER_EARNINGS',
-            'Marketplace Merchant'
-          );
-          await walletService.postLedgerEntry({
-            walletId: sellerWallet.walletId,
-            entryType: 'CREDIT',
-            direction: 'CREDIT',
-            balanceCategory: 'AVAILABLE',
-            amount: netEarnings,
-            sourceType: 'ORDER_SALE',
-            sourceReferenceId: targetOrderId,
-            description: `Marketplace order sale net earnings: ${item.productNameSnapshot} (Qty: ${item.quantity})`,
-            actorId: 'SYSTEM',
-            idempotencyKey: `seller_earn_${targetOrderId}_${item.productId}`,
-            metadata: { orderReference: order.orderReference, gross: itemGross, platformFee: roundMoney(itemGross - netEarnings) },
-          });
-        }
-      } catch (earnErr) {
-        console.warn(`Wallet earnings credit notice for ${item.productId}:`, earnErr);
-      }
-    }
-
-    // 6c. Record Unified Financial Transaction & Double-Entry Accounting Journal
-    try {
-      await transactionAccountingService.recordConfirmedOrderFinancials(
-        confirmedOrder,
-        verifyResult.channel || 'card'
-      );
-    } catch (acctErr) {
-      console.warn('Unified transaction and journal posting notice:', acctErr);
-    }
-
-    // 7. Dispatch authoritative notifications for payment confirmation
     notificationService.dispatch({
       recipientUserId: order.customerId,
       type: 'PAYMENT_SUCCESSFUL',
@@ -694,21 +579,6 @@ export class CommerceService {
       idempotencyKey: `pay_success_${targetOrderId}`,
     }).catch(() => {});
 
-    for (const sellerId of order.sellerIds) {
-      notificationService.dispatch({
-        recipientUserId: sellerId,
-        type: 'SELLER_PAYMENT_RECEIVED',
-        category: 'MARKETPLACE',
-        title: `Payment Received: Order ${order.orderReference}`,
-        message: `Payment has been confirmed for order ${order.orderReference}. Please prepare items for dispatch.`,
-        relatedEntityType: 'ORDER',
-        relatedEntityId: targetOrderId,
-        actionUrl: '/management/orders',
-        priority: 'HIGH',
-        idempotencyKey: `seller_pay_confirmed_${targetOrderId}_${sellerId}`,
-      }).catch(() => {});
-    }
-
     return {
       success: true,
       paymentStatus: 'SUCCESS',
@@ -718,7 +588,7 @@ export class CommerceService {
       amount: order.total,
       currency: order.currency,
       order: confirmedOrder,
-      isTestMode: verifyResult.isTestMode,
+      isTestMode: verifyResult?.isTestMode,
     };
   }
 
@@ -726,29 +596,13 @@ export class CommerceService {
    * Fetches customer's orders strictly isolated by customerId.
    */
   async getCustomerOrders(userId: string): Promise<Order[]> {
-    const memoryOrders = this.ordersCache.filter((o) => o.customerId === userId);
-    try {
-      const q = query(
-        collection(db, 'orders'),
-        where('customerId', '==', userId)
-      );
-      const snap = await getDocs(q);
-      const orders: Order[] = [...memoryOrders];
-      snap.forEach((d) => {
-        const o = d.data() as Order;
-        if (!orders.some((existing) => existing.orderId === o.orderId)) {
-          orders.push(o);
-        }
-      });
-      // Sort newest first
-      return orders.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    } catch {
-      return memoryOrders.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    }
+    const snapshot = await getDocs(query(
+      collection(db, 'orders'),
+      where('customerId', '==', userId)
+    ));
+    return snapshot.docs
+      .map((entry) => entry.data() as Order)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   }
 
   /**
@@ -786,25 +640,12 @@ export class CommerceService {
    * Retrieves single order by ID with strict ownership / admin authorization (IDOR protection).
    */
   async getOrderById(orderId: string, userId: string, isAdmin: boolean = false): Promise<Order | null> {
-    let order: Order | null = this.ordersCache.find((o) => o.orderId === orderId) || null;
-    if (!order) {
-      try {
-        const snap = await getDoc(doc(db, 'orders', orderId)).catch(() => null);
-        if (snap && snap.exists()) {
-          order = snap.data() as Order;
-        }
-      } catch {
-        // Safe fallback
-      }
-    }
-
-    if (!order) return null;
-
-    // Strict IDOR protection
+    const snapshot = await getDoc(doc(db, 'orders', orderId));
+    if (!snapshot.exists()) return null;
+    const order = snapshot.data() as Order;
     if (order.customerId !== userId && !isAdmin) {
       throw new Error('Forbidden: You are not authorized to access this order.');
     }
-
     return order;
   }
 

@@ -18,6 +18,17 @@ export class PaystackProvider implements PaymentProvider {
   async initializePayment(params: PaymentInitParams): Promise<PaymentInitResult> {
     const amountInKobo = Math.round(params.amount * 100);
 
+    // Production payments must use a real Paystack secret; never simulate a paid transaction in production.
+    if ((!this.secretKey || this.secretKey.includes('placeholder')) && process.env.NODE_ENV === 'production') {
+      return {
+        success: false,
+        reference: params.reference,
+        provider: this.name,
+        isTestMode: false,
+        message: 'Paystack is not configured. Add PAYSTACK_SECRET_KEY to the server environment before accepting payments.',
+      };
+    }
+
     // If real API key is configured, call Paystack REST API
     if (this.secretKey && !this.secretKey.includes('placeholder')) {
       try {
@@ -78,6 +89,20 @@ export class PaystackProvider implements PaymentProvider {
    * Verify transaction with Paystack.
    */
   async verifyPayment(reference: string): Promise<PaymentVerifyResult> {
+    // Production payment verification must never fall back to a synthetic success response.
+    if ((!this.secretKey || this.secretKey.includes('placeholder')) && process.env.NODE_ENV === 'production') {
+      return {
+        success: false,
+        status: 'FAILED',
+        amount: 0,
+        currency: 'NGN',
+        reference,
+        provider: this.name,
+        gatewayResponse: 'Paystack verification is not configured. Add PAYSTACK_SECRET_KEY to the server environment.',
+        isTestMode: false,
+      };
+    }
+
     // If real API key configured, call Paystack Verify API
     if (this.secretKey && !this.secretKey.includes('placeholder')) {
       try {
