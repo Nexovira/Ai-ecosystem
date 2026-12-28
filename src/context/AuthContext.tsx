@@ -61,6 +61,16 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Use the active app origin so verification links work on the production domain,
+// Vercel previews, and local development without a stale hard-coded hostname.
+const getVerificationActionSettings = (email: string) => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nexovira.com.ng';
+  return {
+    url: `${origin}/verify-email?email=${encodeURIComponent(email)}`,
+    handleCodeInApp: true,
+  };
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -212,11 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let emailError: string | undefined = undefined;
       const cleanEmail = (newUser.email || email).trim().toLowerCase();
       try {
-        const postVerificationTarget = 'https://nexovira.name.ng';
-        const actionCodeSettings = {
-          url: `${postVerificationTarget}/verify-email?email=${encodeURIComponent(cleanEmail)}`,
-          handleCodeInApp: true,
-        };
+        const actionCodeSettings = getVerificationActionSettings(cleanEmail);
         try {
           await sendEmailVerification(newUser, actionCodeSettings);
           emailSent = true;
@@ -642,12 +648,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'No active session found. Please sign in to request a verification email.' };
     }
     try {
-      const postVerificationTarget = 'https://nexovira.name.ng';
       const cleanEmail = auth.currentUser.email || '';
-      const actionCodeSettings = {
-        url: `${postVerificationTarget}/verify-email?email=${encodeURIComponent(cleanEmail)}`,
-        handleCodeInApp: true,
-      };
+      const actionCodeSettings = getVerificationActionSettings(cleanEmail);
       try {
         await sendEmailVerification(auth.currentUser, actionCodeSettings);
       } catch (err: unknown) {
