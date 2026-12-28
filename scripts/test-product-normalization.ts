@@ -1,10 +1,10 @@
 import {
-  normalizeProductForFirestore,
-  normalizeProductUpdatesForFirestore,
+  normalizeProductForSupabase,
+  normalizeProductUpdatesForSupabase,
   normalizeVariants,
   normalizeProductImages,
   normalizeSpecifications,
-  sanitizeFirestoreData,
+  sanitizeSupabaseData,
 } from '../src/utils/productNormalization';
 import { ProductFormInput } from '../src/types/seller';
 import { Product } from '../src/types/marketplace';
@@ -84,7 +84,7 @@ const productWithoutVariantsInput: ProductFormInput = {
   variants: [], // Empty variants array
 };
 
-const normalizedNoVariants = normalizeProductForFirestore(
+const normalizedNoVariants = normalizeProductForSupabase(
   'prod-test-01',
   'seller-123',
   productWithoutVariantsInput,
@@ -147,7 +147,7 @@ const productWithVariantsInput: ProductFormInput = {
   ],
 };
 
-const normalizedWithVariants = normalizeProductForFirestore(
+const normalizedWithVariants = normalizeProductForSupabase(
   'prod-test-02',
   'seller-123',
   productWithVariantsInput
@@ -171,12 +171,12 @@ const partialUpdates: Partial<ProductFormInput> = {
   variants: [], // User removed all variants
 };
 
-const normalizedUpdates = normalizeProductUpdatesForFirestore(partialUpdates);
+const normalizedUpdates = normalizeProductUpdatesForSupabase(partialUpdates);
 const undefinedInUpdates = findUndefinedFields(normalizedUpdates);
 
 assert('Test 3.1: No undefined values in partial update dictionary', undefinedInUpdates.length === 0, undefinedInUpdates.join(', '));
 assert('Test 3.2: Numerical zero (0) stockQuantity is strictly preserved', normalizedUpdates.stockQuantity === 0);
-assert('Test 3.3: Cleared discountPrice sets null to remove old discount in Firestore', normalizedUpdates.discountPrice === null);
+assert('Test 3.3: Cleared discountPrice sets null to remove old discount in Supabase', normalizedUpdates.discountPrice === null);
 assert('Test 3.4: Cleared variants normalizes to empty array []', Array.isArray(normalizedUpdates.variants) && (normalizedUpdates.variants as any[]).length === 0);
 assert('Test 3.5: Updated price (1690000) preserved', normalizedUpdates.price === 1690000);
 
@@ -222,7 +222,7 @@ const rawDigitalProduct = {
   affiliateEligible: false, // Invariant: false must NOT be stripped
 };
 
-const sanitizedDigital = sanitizeFirestoreData(rawDigitalProduct);
+const sanitizedDigital = sanitizeSupabaseData(rawDigitalProduct);
 const undefinedInDigital = findUndefinedFields(sanitizedDigital);
 
 assert('Test 5.1: No undefined values in digital product', undefinedInDigital.length === 0, undefinedInDigital.join(', '));
@@ -250,7 +250,7 @@ const trickyPayload = {
   },
 };
 
-const cleansed = sanitizeFirestoreData(trickyPayload);
+const cleansed = sanitizeSupabaseData(trickyPayload);
 const undefInCleansed = findUndefinedFields(cleansed);
 
 assert('Test 6.1: Zero undefined properties remain in tricky payload', undefInCleansed.length === 0, undefInCleansed.join(', '));
