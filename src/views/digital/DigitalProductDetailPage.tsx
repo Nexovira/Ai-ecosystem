@@ -26,8 +26,8 @@ import {
   Layers,
 } from 'lucide-react';
 import { safeApiFetch } from '../../lib/apiClient';
-import { db } from '../../lib/firebase';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from "../../lib/supabaseRecords";
+import { collection, getDocs, query, where } from "../../lib/supabaseRecords";
 
 interface DigitalProductDetailPageProps {
   slug: string;
@@ -76,7 +76,7 @@ export const DigitalProductDetailPage: React.FC<DigitalProductDetailPageProps> =
           return;
         }
 
-        // Direct Firestore fallback by slug or ID
+        // Direct Supabase fallback by slug or ID
         if (db) {
           const snap = await getDocs(collection(db, 'digitalProducts')).catch(() => null);
           if (snap && !snap.empty) {
@@ -96,7 +96,7 @@ export const DigitalProductDetailPage: React.FC<DigitalProductDetailPageProps> =
 
         throw new Error(data?.error || 'Digital publication not found');
       } catch (err: unknown) {
-        // Final attempt directly from Firestore
+        // Final attempt directly from Supabase
         if (db) {
           try {
             const snap = await getDocs(collection(db, 'digitalProducts'));
