@@ -175,16 +175,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
     if (existingProduct) {
       setName(existingProduct.name || '');
       setSlug(existingProduct.slug || '');
-      setCategory(existingProduct.category || 'Electronics');
+      setCategory(existingProduct.category || '');
       setSubcategory(existingProduct.subcategory || '');
       setBrand(existingProduct.brand || '');
       setSku(existingProduct.sku || '');
       setPrice(existingProduct.price || '');
       setCurrency(existingProduct.currency || 'NGN');
       setDiscountPrice(existingProduct.discountPrice ?? '');
-      setStockQuantity(existingProduct.stockQuantity ?? 10);
-      setAvailabilityStatus(existingProduct.availabilityStatus || 'IN_STOCK');
-      setProductStatus(existingProduct.productStatus || 'PUBLISHED');
+      setStockQuantity(existingProduct.stockQuantity ?? '');
+      setAvailabilityStatus(existingProduct.availabilityStatus || 'OUT_OF_STOCK');
+      setProductStatus(existingProduct.productStatus || 'DRAFT');
       setShortDescription(existingProduct.shortDescription || '');
       setFullDescription(existingProduct.fullDescription || '');
 
