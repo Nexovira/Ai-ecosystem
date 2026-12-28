@@ -32,9 +32,6 @@ import {
   Check,
 } from 'lucide-react';
 import { uploadDigitalProductAsset, UploadedFileResult } from '../../services/storageService';
-import { doc, setDoc, deleteDoc } from "../../lib/supabaseRecords";
-import { db } from "../../lib/supabaseRecords";
-import { sanitizeSupabaseData } from '../../utils/productNormalization';
 import { safeApiFetch } from '../../lib/apiClient';
 
 export const ManagementDigitalProductsPage: React.FC = () => {
@@ -147,11 +144,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         }
       );
 
-      if (db) {
-        await setDoc(doc(db, 'digitalProducts', modProduct.productId), { status: modStatus }, { merge: true }).catch(() => {});
-      }
-
-      if (!res.data?.success) {
+      if (!res.success || !res.data?.success) {
         throw new Error(res.data?.error || res.error || 'Failed to moderate publication');
       }
 
@@ -251,20 +244,14 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         createdAt: editingProduct.createdAt || new Date().toISOString(),
       };
 
-      // 1. Authoritative direct Supabase persistence (so data NEVER disappears)
-      await setDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(payload), { merge: true }).catch((fsErr) => {
-        console.warn('Direct Supabase digital product write warning:', fsErr);
-      });
-
-      // 2. Safe backend API communication
       const res = await safeApiFetch(url, {
         method,
         headers: getHeaders(),
         body: JSON.stringify(payload),
       });
 
-      if (!res.success && res.status >= 400) {
-        console.warn('API returned notice on product save:', res.error);
+      if (!res.success || !res.data?.success) {
+        throw new Error(res.data?.error || res.error || 'Failed to save digital publication.');
       }
 
       setFeedback({
@@ -292,22 +279,6 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     try {
       const isPermanent = deleteMode === 'PERMANENT';
 
-      // 1. Authoritative direct Supabase deletion & tombstone
-      if (db) {
-        if (isPermanent) {
-          await deleteDoc(doc(db, 'digitalProducts', deleteProductTarget.productId)).catch(() => {});
-          await setDoc(doc(db, 'tombstones', `digital_product_${deleteProductTarget.productId}`), {
-            entityType: 'digital_product',
-            entityId: deleteProductTarget.productId,
-            deletedAt: new Date().toISOString(),
-            deletedBy: user.email || 'admin',
-          }).catch(() => {});
-        } else {
-          await setDoc(doc(db, 'digitalProducts', deleteProductTarget.productId), { status: 'ARCHIVED' }, { merge: true }).catch(() => {});
-        }
-      }
-
-      // 2. Safe API call
       const res = await safeApiFetch<{ success: boolean; error?: string; mode?: string; reason?: string }>(
         `/api/management/digital-products/${deleteProductTarget.productId}?permanent=${isPermanent}`,
         {
@@ -316,7 +287,10 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         }
       );
 
-      const notice = (res.data?.mode === 'PERMANENT' || isPermanent)
+      if (!res.success || !res.data?.success) {
+        throw new Error(res.data?.error || res.error || 'Failed to remove digital publication.');
+      }
+      const notice = res.data.mode === 'PERMANENT'
         ? `Publication "${deleteProductTarget.title}" was permanently deleted.`
         : `Publication "${deleteProductTarget.title}" was archived safely.`;
 
@@ -350,11 +324,6 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         displayOrder: editingCategory.displayOrder || 99,
       };
 
-      if (db) {
-        await setDoc(doc(db, 'digitalCategories', catId), sanitizeSupabaseData(catPayload), { merge: true }).catch(() => {});
-        await deleteDoc(doc(db, 'tombstones', `digital_category_${catId}`)).catch(() => {});
-      }
-
       const res = await safeApiFetch<{ success: boolean; category?: DigitalProductCategory; error?: string }>(
         '/api/management/digital-products/categories',
         {
@@ -364,6 +333,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         }
       );
 
+      if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to save category.');
       setFeedback({ type: 'success', text: `Category "${catPayload.name}" saved.` });
       setEditingCategory(null);
       await loadData();
@@ -381,17 +351,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     setFeedback(null);
 
     try {
-      if (db) {
-        await deleteDoc(doc(db, 'digitalCategories', deleteCategoryTarget.id)).catch(() => {});
-        await setDoc(doc(db, 'tombstones', `digital_category_${deleteCategoryTarget.id}`), {
-          entityType: 'digital_category',
-          entityId: deleteCategoryTarget.id,
-          deletedAt: new Date().toISOString(),
-          deletedBy: user.email || 'admin',
-        }).catch(() => {});
-      }
-
-      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string }>(
+      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string; success?: boolean }>(
         `/api/management/digital-products/categories/${deleteCategoryTarget.id}`,
         {
           method: 'DELETE',
@@ -399,6 +359,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         }
       );
 
+      if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to delete category.');
       setFeedback({ type: 'success', text: res.data?.message || `Category processed.` });
       setDeleteCategoryTarget(null);
       await loadData();
