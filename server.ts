@@ -53,9 +53,13 @@ function getCookie(req: Request, name: string): string | undefined {
   return match ? decodeURIComponent(match[2]) : undefined;
 }
 
+function getSupabaseServerSecret(): string | null {
+  return process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || null;
+}
+
 export async function createApp(): Promise<express.Express> {
   const app = express();
-  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ACCESS_TOKEN || null);
+  configureSupabaseTokenProvider(() => getSupabaseRequestToken() || getSupabaseServerSecret() || process.env.SUPABASE_ACCESS_TOKEN || null);
   app.use((req: Request, _res: Response, next) => {
     const authorization = req.headers.authorization || '';
     const token = authorization.replace(/^Bearer\s+/i, '').trim() || null;
@@ -286,7 +290,18 @@ export async function createApp(): Promise<express.Express> {
         return res.status(400).json({ success: false, error: 'Transaction reference is required.' });
       }
 
-      const verifyResult = await commerceService.verifyPaymentAndFulfill(reference, orderId);
+      const serviceSecret = getSupabaseServerSecret();
+      if (!serviceSecret) {
+        return res.status(503).json({ success: false, error: 'Payment fulfilment is not configured: add SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY to the Vercel server environment.' });
+      }
+      if (!process.env.PAYSTACK_SECRET_KEY) {
+        return res.status(503).json({ success: false, error: 'Paystack verification is not configured: add PAYSTACK_SECRET_KEY to the Vercel server environment.' });
+      }
+      const verifiedUserId = req.headers['x-user-id'] as string;
+      const verifyResult = await withSupabaseRequestToken(
+        serviceSecret,
+        () => commerceService.verifyPaymentAndFulfill(reference, orderId, verifiedUserId)
+      );
 
       if (!verifyResult.success) {
         return res.status(400).json(verifyResult);
@@ -311,12 +326,18 @@ export async function createApp(): Promise<express.Express> {
 
       const isVerified = paymentGateway.verifyWebhookSignature('PAYSTACK', signature || '', rawBody);
 
-      // Fail-closed webhook security: reject if secret is present and signature is invalid or absent
-      if (process.env.PAYSTACK_SECRET_KEY) {
-        if (!signature || !isVerified) {
-          console.warn('Unauthorized webhook signature attempt on Paystack endpoint');
-          return res.status(401).send('Invalid webhook signature');
-        }
+      if (!process.env.PAYSTACK_SECRET_KEY) {
+        console.error('Paystack webhook rejected: PAYSTACK_SECRET_KEY is not configured.');
+        return res.status(503).send('Payment webhook is not configured.');
+      }
+      if (!signature || !isVerified) {
+        console.warn('Unauthorized webhook signature attempt on Paystack endpoint');
+        return res.status(401).send('Invalid webhook signature');
+      }
+      const serviceSecret = getSupabaseServerSecret();
+      if (!serviceSecret) {
+        console.error('Paystack webhook rejected: Supabase server secret is not configured.');
+        return res.status(503).send('Payment fulfilment is not configured.');
       }
 
       const event = req.body;
@@ -326,9 +347,9 @@ export async function createApp(): Promise<express.Express> {
 
         // Route scholarship payments vs commerce order fulfillments
         if (event.data?.metadata?.paymentType === 'ACADEMY_SCHOLARSHIP' || ref.startsWith('NEX-SCH-')) {
-          await academyService.verifyScholarshipPayment(ref);
+          await withSupabaseRequestToken(serviceSecret, () => academyService.verifyScholarshipPayment(ref));
         } else {
-          await commerceService.verifyPaymentAndFulfill(ref);
+          await withSupabaseRequestToken(serviceSecret, () => commerceService.verifyPaymentAndFulfill(ref));
         }
       }
 
@@ -4160,13 +4181,20 @@ Respond with a strictly valid JSON object matching this schema:
    */
   app.post('/api/digital-products/:productId/claim-free', async (req: Request, res: Response) => {
     try {
-      const userId = (req.headers['x-user-id'] as string) || req.body.userId;
+      const userId = req.headers['x-user-id'] as string;
       if (!userId) {
         return res.status(401).json({ success: false, error: 'Please sign in to claim this publication.' });
       }
+      const serviceSecret = getSupabaseServerSecret();
+      if (!serviceSecret) {
+        return res.status(503).json({ success: false, error: 'Digital entitlement service is not configured: add the Supabase server secret to Vercel.' });
+      }
 
       const { productId } = req.params;
-      const entitlement = await digitalProductService.claimFreeProduct(userId, productId);
+      const entitlement = await withSupabaseRequestToken(
+        serviceSecret,
+        () => digitalProductService.claimFreeProduct(userId, productId)
+      );
 
       return res.status(201).json({ success: true, entitlement });
     } catch (err: unknown) {
@@ -4182,7 +4210,7 @@ Respond with a strictly valid JSON object matching this schema:
    */
   app.post('/api/digital-products/:productId/download-token', async (req: Request, res: Response) => {
     try {
-      const userId = (req.headers['x-user-id'] as string) || req.body.userId;
+      const userId = req.headers['x-user-id'] as string;
       if (!userId) {
         return res.status(401).json({ success: false, error: 'Authentication required to download.' });
       }
