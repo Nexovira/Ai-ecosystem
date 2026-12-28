@@ -2,7 +2,7 @@ import { Product, ProductVariant, ProductImage, ProductSpecification } from '../
 import { ProductFormInput } from '../types/seller';
 
 /**
- * Recursively sanitizes any data payload targeted for Firestore,
+ * Recursively sanitizes any data payload targeted for Supabase,
  * ensuring NO `undefined` values exist anywhere in top-level or nested objects and arrays.
  * 
  * Invariants strictly preserved:
@@ -11,29 +11,29 @@ import { ProductFormInput } from '../types/seller';
  * - `""` (intentional empty strings where acceptable)
  * - `[]` (empty arrays such as variants: [] or specifications: [])
  * - `null` (intentional null values or schema-sanctioned clears)
- * - `Date` instances and Firestore FieldValues (serverTimestamp, deleteField)
+ * - `Date` instances and Supabase FieldValues (serverTimestamp, deleteField)
  */
-export function sanitizeFirestoreData<T>(data: T): T {
+export function sanitizeSupabaseData<T>(data: T): T {
   if (data === undefined) {
     return undefined as unknown as T;
   }
   if (data === null || typeof data !== 'object') {
     return data;
   }
-  // Preserve Date instances and Firestore sentinel objects (serverTimestamp, deleteField, etc.)
+  // Preserve Date instances and Supabase sentinel objects (serverTimestamp, deleteField, etc.)
   if (data instanceof Date || ('_methodName' in (data as Record<string, unknown>))) {
     return data;
   }
   if (Array.isArray(data)) {
     return data
       .filter((item) => item !== undefined)
-      .map((item) => sanitizeFirestoreData(item)) as unknown as T;
+      .map((item) => sanitizeSupabaseData(item)) as unknown as T;
   }
 
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
     if (value !== undefined) {
-      result[key] = sanitizeFirestoreData(value);
+      result[key] = sanitizeSupabaseData(value);
     }
   }
   return result as T;
@@ -153,7 +153,7 @@ export function normalizeSpecifications(
 }
 
 /**
- * Comprehensive Product normalizer for Firestore writes.
+ * Comprehensive Product normalizer for Supabase writes.
  * Produces a pristine, schema-compliant dictionary with:
  * - NO undefined fields in top-level or nested objects
  * - `variants: []` guaranteed if no variants exist
@@ -162,7 +162,7 @@ export function normalizeSpecifications(
  * - Explicit omission of empty optional fields (subcategory, discountPrice)
  * - Clean numerical enforcement for price, stock, discountPrice
  */
-export function normalizeProductForFirestore(
+export function normalizeProductForSupabase(
   productId: string,
   sellerId: string,
   input: ProductFormInput,
@@ -242,14 +242,14 @@ export function normalizeProductForFirestore(
   }
 
   // Deep sanitize to guarantee no undefined values exist
-  return sanitizeFirestoreData(record);
+  return sanitizeSupabaseData(record);
 }
 
 /**
  * Normalizes an update payload for a Product, ensuring only valid, non-undefined fields
- * are included in the Firestore update dictionary.
+ * are included in the Supabase update dictionary.
  */
-export function normalizeProductUpdatesForFirestore(
+export function normalizeProductUpdatesForSupabase(
   updates: Partial<ProductFormInput>,
   existingProduct?: Product
 ): Record<string, unknown> {
@@ -326,5 +326,5 @@ export function normalizeProductUpdatesForFirestore(
     result.variants = normalizeVariants(updates.variants);
   }
 
-  return sanitizeFirestoreData(result);
+  return sanitizeSupabaseData(result);
 }
