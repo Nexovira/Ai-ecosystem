@@ -24,7 +24,7 @@ import {
 import { notificationService } from './notificationService';
 import { managementService } from './managementService';
 import { affiliateService } from './affiliateService';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 import { antiResurrectionService } from './antiResurrectionService';
 
 // Text sanitizer helper
@@ -248,7 +248,7 @@ export class DigitalProductService {
 
     try {
       if (db) {
-        // Load categories from Firestore
+        // Load categories from Supabase
         const catSnap = await getDocs(collection(db, 'digitalProductCategories')).catch(() => null);
         if (catSnap && !catSnap.empty) {
           catSnap.forEach((d) => {
@@ -346,7 +346,7 @@ export class DigitalProductService {
     this.categoriesCache.set(id, category);
 
     if (db) {
-      setDoc(doc(db, 'digitalProductCategories', id), sanitizeFirestoreData(category), { merge: true }).catch(() => null);
+      setDoc(doc(db, 'digitalProductCategories', id), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
     }
     return category;
   }
@@ -365,7 +365,7 @@ export class DigitalProductService {
           this.categoriesCache.set(category.id, category);
         }
       } catch (err) {
-        console.warn('Direct Firestore fetch for digital category check:', err);
+        console.warn('Direct Supabase fetch for digital category check:', err);
       }
     }
 
@@ -605,7 +605,7 @@ export class DigitalProductService {
 
     if (db) {
       try {
-        await setDoc(doc(db, 'digitalProducts', productId), sanitizeFirestoreData(product)).catch(() => null);
+        await setDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(product)).catch(() => null);
         await antiResurrectionService.removeTombstone('digital_product', productId).catch(() => null);
         await antiResurrectionService.removeTombstone('product', productId).catch(() => null);
       } catch {
@@ -646,7 +646,7 @@ export class DigitalProductService {
           this.productsCache.set(product.productId, product);
         }
       } catch (err) {
-        console.warn('Direct Firestore fetch for digital product update check:', err);
+        console.warn('Direct Supabase fetch for digital product update check:', err);
       }
     }
 
@@ -733,7 +733,7 @@ export class DigitalProductService {
       try {
         await updateDoc(
           doc(db, 'digitalProducts', productId),
-          sanitizeFirestoreData({
+          sanitizeSupabaseData({
             ...product,
             updatedAt: now,
           })
@@ -764,7 +764,7 @@ export class DigitalProductService {
           this.productsCache.set(product.productId, product);
         }
       } catch (err) {
-        console.warn('Direct Firestore fetch for digital product check:', err);
+        console.warn('Direct Supabase fetch for digital product check:', err);
       }
     }
 
