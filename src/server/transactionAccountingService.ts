@@ -217,27 +217,25 @@ export class TransactionAccountingService {
     journalEntry: JournalEntry;
   }> {
     const grossTotal = roundMoney(order.total);
-    const orderRef = order.orderReference;
-    const paymentRef = order.paymentReference || `PAY-${order.orderId}`;
+    const paymentReference = order.paymentReference || `PAY-${order.orderId}`;
 
-    // 1. Record primary ORDER_PAYMENT transaction
     const paymentTx = await this.recordTransaction({
-      transactionReference: paymentRef,
+      transactionReference: paymentReference,
       transactionType: 'ORDER_PAYMENT',
       sourceSystem: 'COMMERCE_MARKETPLACE',
       sourceEntityType: 'ORDER',
       sourceEntityId: order.orderId,
       orderId: order.orderId,
-      orderReference: orderRef,
+      orderReference: order.orderReference,
       paymentId: order.paymentId,
-      paymentReference: paymentRef,
+      paymentReference,
       customerId: order.customerId,
       initiatorActorId: order.customerId,
       amount: grossTotal,
       currency: order.currency || 'NGN',
       status: 'COMPLETED',
       paymentProvider: 'PAYSTACK',
-      providerTransactionReference: paymentRef,
+      providerTransactionReference: paymentReference,
       idempotencyKey: `ord_pay_tx_${order.orderId}`,
       metadata: {
         paymentMethod: paymentMethod || 'card',
@@ -248,55 +246,40 @@ export class TransactionAccountingService {
       },
     });
 
-    // 2. Derive platform revenue vs seller liabilities
-    // Standard rule: 10% platform fee on items subtotal, 90% merchant earnings, plus delivery fee to seller/courier
-    const itemsSubtotal = roundMoney(order.subtotal || grossTotal - (order.deliveryFee || 0));
-    const platformCommission = roundMoney(itemsSubtotal * 0.10);
-    const sellerNetEarnings = roundMoney(grossTotal - platformCommission);
-
-    // 3. Balanced Double-Entry Journal:
-    // Debit: ASSET_CASH_GATEWAY (Full gross cash held by Paystack)
-    // Credit: LIABILITY_WALLET_AVAILABLE (Earnings credited to sellers)
-    // Credit: REVENUE_MARKETPLACE_COMMISSION (Nexovira 10% platform revenue)
-    const journalLines: JournalLine[] = [
-      {
-        accountId: 'ASSET_CASH_GATEWAY',
-        accountName: 'Gateway Escrow / Cash In Transit',
-        debit: grossTotal,
-        credit: 0,
-        currency: order.currency || 'NGN',
-        description: `Customer payment received for Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-      {
-        accountId: 'LIABILITY_WALLET_AVAILABLE',
-        accountName: 'Merchant & Seller Wallet Available Balances',
-        debit: 0,
-        credit: sellerNetEarnings,
-        currency: order.currency || 'NGN',
-        description: `Net earnings credited to merchant wallets for Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-      {
-        accountId: 'REVENUE_MARKETPLACE_COMMISSION',
-        accountName: 'Nexovira Platform Marketplace Commission',
-        debit: 0,
-        credit: platformCommission,
-        currency: order.currency || 'NGN',
-        description: `Platform 10% commission on Order ${orderRef}`,
-        relatedEntityId: order.orderId,
-      },
-    ];
-
+    // The order is paid but not yet fulfilled; hold the received funds as a customer prepayment.
+    // No seller split or platform commission is assumed because Nexovira manages the catalogue directly.
     const journalEntry = await this.postJournalEntry({
       sourceTransactionId: paymentTx.transactionId,
       sourceTransactionType: 'ORDER_PAYMENT',
       sourceSystem: 'COMMERCE_MARKETPLACE',
-      description: `Customer checkout settlement for order ${orderRef}`,
+      description: `Customer payment received for Order ${order.orderReference}; held pending fulfilment.`,
       currency: order.currency || 'NGN',
-      lines: journalLines,
-      createdBy: 'SYSTEM_COMMERCE',
-      metadata: { orderId: order.orderId, orderReference: orderRef },
+      createdBy: order.customerId,
+      lines: [
+        {
+          accountId: 'ASSET_CASH_GATEWAY',
+          accountName: 'Cash held by payment gateway',
+          debit: grossTotal,
+          credit: 0,
+          currency: order.currency || 'NGN',
+          description: `Payment received for Order ${order.orderReference}`,
+          relatedEntityId: order.orderId,
+        },
+        {
+          accountId: 'LIABILITY_CUSTOMER_PREPAYMENT',
+          accountName: 'Customer prepayments awaiting fulfilment',
+          debit: 0,
+          credit: grossTotal,
+          currency: order.currency || 'NGN',
+          description: `Funds held until Order ${order.orderReference} is fulfilled`,
+          relatedEntityId: order.orderId,
+        },
+      ],
+      metadata: {
+        orderId: order.orderId,
+        paymentReference,
+        accountingBasis: 'customer-prepayment-until-fulfilment',
+      },
     });
 
     return { paymentTx, journalEntry };
