@@ -5,8 +5,8 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { INITIAL_COURSES, INITIAL_COURSE_CATEGORIES } from '../data/academyCatalog';
 import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
