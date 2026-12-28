@@ -10,8 +10,8 @@ import {
   AcademyNotificationEvent,
 } from '../types/academy';
 import { safeApiFetch } from '../lib/apiClient';
-import { db } from '../lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { db } from "../lib/supabaseRecords";
+import { collection, getDocs } from "../lib/supabaseRecords";
 
 interface AcademyContextType {
   courses: Course[];
