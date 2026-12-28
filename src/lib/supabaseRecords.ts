@@ -71,6 +71,7 @@ function isPublic(payload: any, collectionPath: string) {
     "experts", "courses", "digitalProducts", "affiliateOffers", "eligibleOffers",
   ]);
   if (!publicCollections.has(collectionName)) return false;
+  if (payload?.visibility && String(payload.visibility).toUpperCase() !== 'PUBLIC') return false;
   if (payload?.isPublic === false || payload?.published === false || payload?.isPublished === false || payload?.isActive === false || payload?.isApproved === false) return false;
   if (payload?.isPublic === true || payload?.published === true || payload?.isPublished === true) return true;
   const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.productStatus ?? payload?.courseStatus ?? payload?.verificationStatus ?? "").toUpperCase();
