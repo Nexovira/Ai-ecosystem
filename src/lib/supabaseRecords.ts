@@ -71,7 +71,7 @@ function isPublic(payload: any) {
     payload?.isActive === true || payload?.isVerified === true || payload?.isApproved === true ||
     visibility === "public" || ["published", "active", "verified", "approved"].includes(status);
 }
-function documentSnapshot(row: any) { return { id: row.record_id, exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
+type DocumentSnapshot = { id: string; exists: () => boolean; data: () => any };\nfunction documentSnapshot(row: any): DocumentSnapshot { return { id: row?.record_id ?? "", exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
 function encodeFilter(value: unknown) { return String(value).replace(/,/g, "\\,"); }
 async function readRows(ref: Ref) {
   const params = new URLSearchParams({ select: "record_id,payload,owner_id,is_public", collection_path: "eq." + ref.path });
