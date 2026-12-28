@@ -8,7 +8,7 @@ import {
   updateDoc,
   query,
   where,
-  limit as firestoreLimit,
+  limit as supabaseLimit,
 } from "../lib/supabaseRecords";
 import {
   UnifiedTransaction,
@@ -36,16 +36,16 @@ export class TransactionAccountingService {
   private initialized: boolean = false;
 
   constructor() {
-    this.initializeFromFirestore().catch(() => {
+    this.initializeFromSupabase().catch(() => {
       // Safe fallback to persistent in-memory store
     });
   }
 
-  private async initializeFromFirestore(): Promise<void> {
+  private async initializeFromSupabase(): Promise<void> {
     if (this.initialized) return;
     try {
       // 1. Load transactions
-      const txSnap = await getDocs(query(collection(db, 'unifiedTransactions'), firestoreLimit(200)));
+      const txSnap = await getDocs(query(collection(db, 'unifiedTransactions'), supabaseLimit(200)));
       txSnap.forEach((d) => {
         const tx = d.data() as UnifiedTransaction;
         if (tx && tx.transactionId) {
@@ -57,7 +57,7 @@ export class TransactionAccountingService {
       });
 
       // 2. Load journal
-      const jSnap = await getDocs(query(collection(db, 'accountingJournal'), firestoreLimit(200)));
+      const jSnap = await getDocs(query(collection(db, 'accountingJournal'), supabaseLimit(200)));
       jSnap.forEach((d) => {
         const entry = d.data() as JournalEntry;
         if (entry && entry.journalEntryId) {
@@ -65,7 +65,7 @@ export class TransactionAccountingService {
         }
       });
     } catch {
-      // Firestore unconfigured / network fallback
+      // Supabase unconfigured / network fallback
     } finally {
       this.initialized = true;
     }
@@ -78,7 +78,7 @@ export class TransactionAccountingService {
   public async recordTransaction(
     params: Omit<UnifiedTransaction, 'id' | 'transactionId' | 'createdAt' | 'updatedAt'>
   ): Promise<UnifiedTransaction> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     // Idempotency check: prevent duplicate financial transactions
     if (params.idempotencyKey && this.transactionsByIdempotency.has(params.idempotencyKey)) {
@@ -112,7 +112,7 @@ export class TransactionAccountingService {
       this.transactionsByIdempotency.set(tx.idempotencyKey, transactionId);
     }
 
-    // Persist to Firestore asynchronously
+    // Persist to Supabase asynchronously
     try {
       await setDoc(doc(db, 'unifiedTransactions', transactionId), tx);
     } catch {
@@ -137,7 +137,7 @@ export class TransactionAccountingService {
     reversalOfJournalId?: string;
     metadata?: Record<string, unknown>;
   }): Promise<JournalEntry> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const now = new Date().toISOString();
     const datePrefix = now.slice(0, 10).replace(/-/g, '');
@@ -312,11 +312,11 @@ export class TransactionAccountingService {
   // ==========================================
 
   public async executeOrderRefund(request: RefundExecutionRequest): Promise<RefundExecutionResult> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const { orderId, reason, actorId, actorRole } = request;
 
-    // Locate order from Firestore or cache
+    // Locate order from Supabase or cache
     let order: Order | null = null;
     try {
       const snap = await getDoc(doc(db, 'orders', orderId));
@@ -530,7 +530,7 @@ export class TransactionAccountingService {
   // ==========================================
 
   public async runEcosystemReconciliation(generatedBy: string = 'FINANCIAL_ADMIN'): Promise<EcosystemReconciliationReport> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const discrepancies: ReconciliationDiscrepancy[] = [];
     const now = new Date().toISOString();
@@ -649,7 +649,7 @@ export class TransactionAccountingService {
     limit?: number;
     offset?: number;
   }): Promise<{ transactions: UnifiedTransaction[]; total: number }> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     let list = Array.from(this.transactions.values()).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -701,7 +701,7 @@ export class TransactionAccountingService {
   }
 
   public async getTransactionById(transactionId: string): Promise<UnifiedTransaction | null> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
     return this.transactions.get(transactionId) || null;
   }
 
@@ -710,7 +710,7 @@ export class TransactionAccountingService {
     status?: string;
     limit?: number;
   }): Promise<JournalEntry[]> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
     let list = Array.from(this.journal.values()).sort(
       (a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime()
     );
