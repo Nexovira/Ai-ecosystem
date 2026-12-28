@@ -1,870 +1,246 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import {
-  User,
-  onAuthStateChanged,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut as firebaseSignOut,
-  sendPasswordResetEmail,
-  sendEmailVerification,
-  applyActionCode,
-  updateProfile as updateFirebaseProfile,
-  updatePassword as updateFirebasePassword,
-  reauthenticateWithCredential,
-  EmailAuthProvider,
-  GoogleAuthProvider,
-  signInWithPopup,
-} from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType, testConnection } from '../lib/firebase';
-import { UserProfile, UserRole, AccountStatus } from '../types/auth';
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { UserProfile, UserRole, AccountStatus } from "../types/auth";
+import { db, doc, getDoc, setDoc, updateDoc, supabaseRequest, setSupabaseSession, getSupabaseSession } from "../lib/supabaseRecords";
 
+interface AppUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  emailVerified: boolean;
+}
 interface AuthContextType {
-  user: User | null;
+  user: AppUser | null;
   profile: UserProfile | null;
   loading: boolean;
   authReady: boolean;
-  registerUser: (
-    email: string,
-    password: string,
-    fullName: string,
-    phoneNumber?: string,
-    selectedRole?: 'CUSTOMER' | 'AFFILIATE' | 'EXPERT'
-  ) => Promise<{ success: boolean; emailSent?: boolean; emailError?: string; error?: string }>;
-  selectRole: (
-    targetRole: 'CUSTOMER' | 'AFFILIATE' | 'EXPERT',
-    details?: { reason?: string; portfolioUrl?: string; skills?: string[]; channels?: string[] }
-  ) => Promise<{ success: boolean; status?: string; message?: string; error?: string }>;
+  registerUser: (email: string, password: string, fullName: string, phoneNumber?: string, selectedRole?: "CUSTOMER" | "AFFILIATE" | "EXPERT") => Promise<{ success: boolean; emailSent?: boolean; emailError?: string; error?: string }>;
+  selectRole: (targetRole: "CUSTOMER" | "AFFILIATE" | "EXPERT", details?: { reason?: string; portfolioUrl?: string; skills?: string[]; channels?: string[] }) => Promise<{ success: boolean; status?: string; message?: string; error?: string }>;
   signInUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   signOutUser: () => Promise<void>;
   sendResetInstructions: (email: string) => Promise<{ success: boolean; message: string }>;
   resendVerificationEmail: () => Promise<{ success: boolean; message?: string; error?: string }>;
-  verifyEmailWithActionCode: (oobCode: string) => Promise<{ success: boolean; message?: string; error?: string }>;
+  verifyEmailWithActionCode: (tokenHash: string) => Promise<{ success: boolean; message?: string; error?: string }>;
   reloadCurrentUser: () => Promise<boolean>;
-  updateUserProfileData: (data: {
-    fullName?: string;
-    phoneNumber?: string;
-    photoURL?: string;
-  }) => Promise<{ success: boolean; error?: string }>;
-  changePassword: (
-    currentPassword: string,
-    newPassword: string
-  ) => Promise<{ success: boolean; error?: string }>;
+  updateUserProfileData: (data: { fullName?: string; phoneNumber?: string; photoURL?: string }) => Promise<{ success: boolean; error?: string }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
 }
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-// Use the active app origin so verification links work on the production domain,
-// Vercel previews, and local development without a stale hard-coded hostname.
-const getVerificationActionSettings = (email: string) => {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nexovira.com.ng';
-  return {
-    url: `${origin}/verify-email?email=${encodeURIComponent(email)}`,
-    handleCodeInApp: true,
-  };
+const redirectUrl = "https://nexovira.name.ng/verify-email";
+const roleMap: Record<string, UserRole> = {
+  super_admin: "SUPER_ADMIN", platform_admin: "ADMIN", content_manager: "CONTENT_MANAGER",
+  catalog_manager: "OPERATIONS", academy_manager: "OPERATIONS", finance_manager: "FINANCE",
+  support_agent: "SUPPORT", marketing_manager: "MODERATOR", analyst: "STAFF",
 };
-
+function toAppUser(raw: any): AppUser {
+  return { uid: raw.id, email: raw.email ?? null, displayName: raw.user_metadata?.full_name || raw.user_metadata?.name || null, photoURL: raw.user_metadata?.avatar_url || null, emailVerified: Boolean(raw.email_confirmed_at || raw.confirmed_at) };
+}
+async function parseResponse(res: Response) {
+  const raw = await res.text();
+  let body: any = {};
+  try { body = raw ? JSON.parse(raw) : {}; } catch { body = { msg: raw.slice(0, 300) }; }
+  if (!res.ok) throw new Error(body.msg || body.message || body.error_description || body.error || "Supabase authentication request failed (" + res.status + ").");
+  return body;
+}
+async function refreshSessionIfNeeded(session: any) {
+  if (!session?.access_token || !session?.refresh_token) return session;
+  if (!session.expires_at || session.expires_at * 1000 > Date.now() + 60000) return session;
+  const res = await supabaseRequest("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: session.refresh_token }) }, null);
+  const body = await parseResponse(res);
+  const next = { ...body, expires_at: body.expires_at || Math.floor(Date.now() / 1000) + (body.expires_in || 3600) };
+  setSupabaseSession(next);
+  return next;
+}
+async function getCurrentAuthUser(token: string) {
+  const res = await supabaseRequest("/auth/v1/user", { method: "GET" }, token);
+  return parseResponse(res);
+}
+async function loadProfile(rawUser: any, token: string): Promise<UserProfile> {
+  const user = toAppUser(rawUser);
+  let snap: any;
+  try { snap = await getDoc(doc(db, "users", user.uid)); } catch { snap = null; }
+  const existing = snap?.exists?.() ? snap.data() : {};
+  const roleRes = await supabaseRequest("/rest/v1/nexovira_user_roles?select=role&user_id=eq." + encodeURIComponent(user.uid), { method: "GET" }, token);
+  let dbRole: string | undefined;
+  if (roleRes.ok) dbRole = (await roleRes.json())?.[0]?.role;
+  const resolvedRole: UserRole = roleMap[dbRole || ""] || ((existing.role as UserRole) || "CUSTOMER");
+  const fullName = existing.fullName || user.displayName || "Member";
+  const now = new Date().toISOString();
+  const data: UserProfile = {
+    userId: user.uid, fullName, email: existing.email || user.email || "",
+    phoneNumber: existing.phoneNumber || "", photoURL: existing.photoURL || user.photoURL || "",
+    role: resolvedRole, pendingRole: existing.pendingRole || null, roleApplicationId: existing.roleApplicationId || null,
+    accountStatus: (existing.accountStatus as AccountStatus) || "ACTIVE", emailVerified: user.emailVerified,
+    createdAt: existing.createdAt || now, updatedAt: now,
+  };
+  if (!snap?.exists?.()) await setDoc(doc(db, "users", user.uid), { ...data, userId: user.uid });
+  else if (existing.role !== resolvedRole || existing.emailVerified !== data.emailVerified) await updateDoc(doc(db, "users", user.uid), { role: resolvedRole, emailVerified: data.emailVerified, updatedAt: now });
+  return data;
+}
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [authReady, setAuthReady] = useState<boolean>(false);
-  const isRegisteringRef = useRef<boolean>(false);
-
-  // Initialize and listen to Auth state changes
-  useEffect(() => {
-    testConnection();
-
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (isRegisteringRef.current) {
-        // Registration in-flight: registerUser handles profile document creation
-        return;
-      }
-
-      setUser(currentUser);
-      if (currentUser && currentUser.uid) {
-        try {
-          const userDocRef = doc(db, 'users', currentUser.uid);
-          const docSnap = await getDoc(userDocRef);
-
-          const isDefaultAdmin =
-            currentUser.email?.toLowerCase() === 'nexoviratech@gmail.com' ||
-            currentUser.email?.toLowerCase() === 'nexovirasupport@gmail.com';
-
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            const resolvedRole: UserRole = isDefaultAdmin ? 'SUPER_ADMIN' : ((data.role as UserRole) || 'CUSTOMER');
-
-            // Auto-heal admin role and ensure admins collection entry exists for platform owners
-            if (isDefaultAdmin && (data.role !== 'SUPER_ADMIN')) {
-              try {
-                await updateDoc(userDocRef, {
-                  role: 'SUPER_ADMIN',
-                  updatedAt: serverTimestamp(),
-                });
-                await setDoc(doc(db, 'admins', currentUser.uid), {
-                  email: currentUser.email,
-                  role: 'SUPER_ADMIN',
-                  updatedAt: serverTimestamp(),
-                });
-              } catch (e) {
-                console.warn('Admin profile sync notice:', e);
-              }
-            }
-
-            setProfile({
-              userId: currentUser.uid,
-              fullName: data.fullName || currentUser.displayName || (isDefaultAdmin ? 'Nexovira Super Administrator' : 'Member'),
-              email: data.email || currentUser.email || '',
-              phoneNumber: data.phoneNumber || '',
-              photoURL: data.photoURL || currentUser.photoURL || '',
-              role: resolvedRole,
-              pendingRole: (data.pendingRole as UserRole) || null,
-              roleApplicationId: data.roleApplicationId || null,
-              accountStatus: (data.accountStatus as AccountStatus) || 'ACTIVE',
-              emailVerified: currentUser.emailVerified || data.emailVerified || false,
-              createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
-              updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
-            });
-          } else {
-            // Document does not exist yet (e.g. from new account or Google sign-in)
-            const defaultRole: UserRole = isDefaultAdmin ? 'SUPER_ADMIN' : 'CUSTOMER';
-            const validName = currentUser.displayName && currentUser.displayName.trim().length >= 2
-              ? currentUser.displayName.trim()
-              : (isDefaultAdmin ? 'Nexovira Super Administrator' : 'Member');
-
-            const newProfileData = {
-              userId: currentUser.uid,
-              fullName: validName,
-              email: currentUser.email || '',
-              phoneNumber: currentUser.phoneNumber || '',
-              photoURL: currentUser.photoURL || '',
-              role: defaultRole,
-              pendingRole: null,
-              roleApplicationId: null,
-              accountStatus: 'ACTIVE',
-              emailVerified: Boolean(currentUser.emailVerified),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            };
-
-            await setDoc(userDocRef, newProfileData);
-
-            if (isDefaultAdmin) {
-              try {
-                await setDoc(doc(db, 'admins', currentUser.uid), {
-                  email: currentUser.email,
-                  role: 'SUPER_ADMIN',
-                  updatedAt: serverTimestamp(),
-                });
-              } catch (e) {
-                console.warn('Admins collection entry notice:', e);
-              }
-            }
-
-            setProfile({
-              userId: currentUser.uid,
-              fullName: validName,
-              email: currentUser.email || '',
-              phoneNumber: currentUser.phoneNumber || '',
-              photoURL: currentUser.photoURL || '',
-              role: defaultRole,
-              pendingRole: null,
-              roleApplicationId: null,
-              accountStatus: 'ACTIVE',
-              emailVerified: Boolean(currentUser.emailVerified),
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            });
-          }
-        } catch (error) {
-          console.error('Error fetching user profile:', error);
-          setProfile(null);
-        }
-      } else {
-        setProfile(null);
-      }
-      setLoading(false);
-      setAuthReady(true);
-    });
-
-    return () => unsubscribe();
+  const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const syncSession = useCallback(async () => {
+    const initial = getSupabaseSession();
+    if (!initial?.access_token) { setUser(null); setProfile(null); setLoading(false); setAuthReady(true); return; }
+    try {
+      const session = await refreshSessionIfNeeded(initial);
+      const rawUser = await getCurrentAuthUser(session.access_token);
+      const appUser = toAppUser(rawUser);
+      setUser(appUser);
+      setProfile(await loadProfile(rawUser, session.access_token));
+    } catch (error) {
+      console.error("Supabase session restore failed:", error);
+      setSupabaseSession(null); setUser(null); setProfile(null);
+    } finally { setLoading(false); setAuthReady(true); }
   }, []);
+  useEffect(() => {
+    void syncSession();
+    const onStorage = (event: StorageEvent) => { if (event.key === "nexovira_supabase_session") void syncSession(); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [syncSession]);
 
-  // Registration Flow
-  const registerUser = async (
-    email: string,
-    password: string,
-    fullName: string,
-    phoneNumber?: string,
-    selectedRole: 'CUSTOMER' | 'AFFILIATE' | 'EXPERT' = 'CUSTOMER'
-  ): Promise<{ success: boolean; emailSent?: boolean; emailError?: string; error?: string }> => {
-    setLoading(true);
-    isRegisteringRef.current = true;
-    try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      const newUser = userCredential.user;
-
-      // Update Firebase Auth display name
-      await updateFirebaseProfile(newUser, {
-        displayName: fullName.trim(),
-      });
-
-      // Send verification email with actionCodeSettings
-      let emailSent = false;
-      let emailError: string | undefined = undefined;
-      const cleanEmail = (newUser.email || email).trim().toLowerCase();
-      try {
-        const actionCodeSettings = getVerificationActionSettings(cleanEmail);
-        try {
-          await sendEmailVerification(newUser, actionCodeSettings);
-          emailSent = true;
-        } catch (linkErr: unknown) {
-          if (linkErr instanceof Error && linkErr.message.includes('auth/unauthorized-continue-uri')) {
-            await sendEmailVerification(newUser);
-            emailSent = true;
-          } else {
-            throw linkErr;
-          }
-        }
-      } catch (err: unknown) {
-        console.warn('Email verification send issue:', err);
-        emailSent = false;
-        if (err instanceof Error) {
-          if (err.message.includes('auth/too-many-requests')) {
-            emailError = 'Please wait a minute before requesting another verification email.';
-          } else {
-            emailError = err.message;
-          }
-        } else {
-          emailError = 'Could not dispatch verification email automatically.';
-        }
-      }
-
-      // Create User Profile in Firestore
-      const userDocRef = doc(db, 'users', newUser.uid);
-      const isDefaultAdmin =
-        cleanEmail === 'nexoviratech@gmail.com' ||
-        cleanEmail === 'nexovirasupport@gmail.com';
-      const role: UserRole = isDefaultAdmin ? 'SUPER_ADMIN' : 'CUSTOMER';
-      const pendingRole: UserRole | null = (!isDefaultAdmin && selectedRole !== 'CUSTOMER') ? selectedRole : null;
-      const cleanPhone = (phoneNumber && phoneNumber.trim().length > 0) ? phoneNumber.trim().slice(0, 25) : '';
-      const now = new Date().toISOString();
-
-      let roleApplicationId: string | null = null;
-      if (pendingRole) {
-        roleApplicationId = `roleapp_${newUser.uid}_${pendingRole.toLowerCase()}`;
-      }
-
-      const initialProfile = {
-        userId: newUser.uid,
-        fullName: fullName.trim(),
-        email: cleanEmail,
-        phoneNumber: cleanPhone,
-        photoURL: '',
-        role: role,
-        pendingRole: pendingRole,
-        roleApplicationId: roleApplicationId,
-        accountStatus: 'ACTIVE',
-        emailVerified: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      try {
-        const docSnap = await getDoc(userDocRef);
-        if (docSnap.exists()) {
-          await updateDoc(userDocRef, {
-            fullName: fullName.trim(),
-            phoneNumber: cleanPhone,
-            role: role,
-            pendingRole: pendingRole,
-            roleApplicationId: roleApplicationId,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(userDocRef, initialProfile);
-        }
-
-        if (isDefaultAdmin) {
-          try {
-            await setDoc(doc(db, 'admins', newUser.uid), {
-              email: cleanEmail,
-              role: 'SUPER_ADMIN',
-              updatedAt: serverTimestamp(),
-            });
-          } catch (adminErr) {
-            console.warn('Admins collection entry notice:', adminErr);
-          }
-        }
-
-        // If user selected an elevated specialization during registration, create the review application
-        if (pendingRole && roleApplicationId) {
-          try {
-            const roleAppPayload = {
-              applicationId: roleApplicationId,
-              userId: newUser.uid,
-              userEmail: cleanEmail,
-              userName: fullName.trim(),
-              currentRole: 'CUSTOMER',
-              targetRole: pendingRole,
-              status: 'PENDING_REVIEW',
-              reason: `Requested ${pendingRole.toLowerCase()} role during account creation.`,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            };
-            await setDoc(doc(db, 'roleApplications', roleApplicationId), roleAppPayload);
-
-            if (pendingRole === 'EXPERT') {
-              await setDoc(doc(db, 'expertApplications', newUser.uid), {
-                applicationId: newUser.uid,
-                userId: newUser.uid,
-                fullName: fullName.trim(),
-                email: cleanEmail,
-                status: 'PENDING_REVIEW',
-                submittedAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              });
-            } else if (pendingRole === 'AFFILIATE') {
-              await setDoc(doc(db, 'affiliateApplications', roleApplicationId), {
-                applicationId: roleApplicationId,
-                userId: newUser.uid,
-                fullName: fullName.trim(),
-                email: cleanEmail,
-                phone: cleanPhone,
-                status: 'PENDING_REVIEW',
-                promotionChannels: ['Registration self-selection'],
-                audienceDescription: 'New platform member registration',
-                promotionalExperience: 'Initial onboard',
-                preferredCategories: ['All'],
-                createdAt: now,
-                updatedAt: now,
-              });
-            }
-          } catch (appErr) {
-            console.warn('Role application creation warning:', appErr);
-          }
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `users/${newUser.uid}`);
-      }
-
-      setUser(newUser);
-      setProfile({
-        userId: newUser.uid,
-        fullName: fullName.trim(),
-        email: newUser.email || email.trim(),
-        phoneNumber: cleanPhone,
-        photoURL: '',
-        role: role,
-        pendingRole: pendingRole,
-        roleApplicationId: roleApplicationId,
-        accountStatus: 'ACTIVE',
-        emailVerified: false,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-
-      return { success: true, emailSent, emailError };
-    } catch (err: unknown) {
-      let message = 'Registration failed. Please check your credentials.';
-      if (err instanceof Error) {
-        if (err.message.includes('auth/email-already-in-use')) {
-          message = 'An account with this email address already exists.';
-        } else if (err.message.includes('auth/invalid-email')) {
-          message = 'Please provide a valid email address.';
-        } else if (err.message.includes('auth/weak-password')) {
-          message = 'Password does not meet security requirements.';
-        } else {
-          message = err.message;
-        }
-      }
-      return { success: false, error: message };
-    } finally {
-      isRegisteringRef.current = false;
-      setLoading(false);
-    }
-  };
-
-  // Role Selection & Multi-Role Pipeline
-  const selectRole = async (
-    targetRole: 'CUSTOMER' | 'AFFILIATE' | 'EXPERT',
-    details?: { reason?: string; portfolioUrl?: string; skills?: string[]; channels?: string[] }
-  ): Promise<{ success: boolean; status?: string; message?: string; error?: string }> => {
-    if (!user) {
-      return { success: false, error: 'You must be signed in to select or update your role.' };
-    }
-
-    if (['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(targetRole as string)) {
-      return {
-        success: false,
-        error: 'Administrative privileges cannot be self-assigned and require direct credentialing by the platform owner.',
-      };
-    }
-
-    try {
-      setLoading(true);
-      const cleanEmail = (user.email || '').trim().toLowerCase();
-      const isDefaultAdmin =
-        cleanEmail === 'nexoviratech@gmail.com' ||
-        cleanEmail === 'nexovirasupport@gmail.com';
-
-      if (isDefaultAdmin) {
-        return {
-          success: true,
-          status: 'ACTIVE',
-          message: 'System Administrator privileges active.',
-        };
-      }
-
-      // Try backend endpoint first
-      let apiHandled = false;
-      let apiMessage = '';
-      try {
-        const res = await fetch('/api/auth/select-role', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-            'x-user-email': cleanEmail,
-          },
-          body: JSON.stringify({ role: targetRole, ...details }),
-        });
-        const text = await res.text();
-        if (text && (text.trim().startsWith('{') || text.trim().startsWith('['))) {
-          const json = JSON.parse(text);
-          if (res.ok && json.success) {
-            apiHandled = true;
-            apiMessage = json.message || '';
-          }
-        }
-      } catch (netErr) {
-        console.warn('API role selection notice, persisting via Firestore:', netErr);
-      }
-
-      const userDocRef = doc(db, 'users', user.uid);
-      const now = new Date().toISOString();
-
-      if (targetRole === 'CUSTOMER') {
-        // Immediate switch to Customer role
-        await updateDoc(userDocRef, {
-          role: 'CUSTOMER',
-          pendingRole: null,
-          roleApplicationId: null,
-          updatedAt: serverTimestamp(),
-        });
-
-        setProfile((prev) =>
-          prev
-            ? {
-                ...prev,
-                role: 'CUSTOMER',
-                pendingRole: null,
-                roleApplicationId: null,
-                updatedAt: now,
-              }
-            : null
-        );
-
-        return {
-          success: true,
-          status: 'ACTIVE',
-          message: apiMessage || 'Your account role is now set to Customer.',
-        };
-      } else {
-        // Elevated role application (AFFILIATE or EXPERT)
-        const appId = `roleapp_${user.uid}_${targetRole.toLowerCase()}`;
-        const appData = {
-          applicationId: appId,
-          userId: user.uid,
-          userEmail: cleanEmail,
-          userName: profile?.fullName || user.displayName || 'Member',
-          currentRole: profile?.role || 'CUSTOMER',
-          targetRole,
-          status: 'PENDING_REVIEW',
-          reason: details?.reason || `Requested ${targetRole.toLowerCase()} role from role selection console.`,
-          skills: details?.skills || [],
-          portfolioUrl: details?.portfolioUrl || '',
-          socialChannels: details?.channels || [],
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-
-        await setDoc(doc(db, 'roleApplications', appId), appData);
-
-        if (targetRole === 'EXPERT') {
-          await setDoc(doc(db, 'expertApplications', user.uid), {
-            applicationId: user.uid,
-            userId: user.uid,
-            fullName: profile?.fullName || user.displayName || '',
-            email: cleanEmail,
-            status: 'PENDING_REVIEW',
-            skills: details?.skills || [],
-            portfolioUrl: details?.portfolioUrl || '',
-            submittedAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (targetRole === 'AFFILIATE') {
-          await setDoc(doc(db, 'affiliateApplications', appId), {
-            applicationId: appId,
-            userId: user.uid,
-            fullName: profile?.fullName || user.displayName || '',
-            email: cleanEmail,
-            phone: profile?.phoneNumber || '',
-            status: 'PENDING_REVIEW',
-            promotionChannels: details?.channels || ['Website', 'Social Media'],
-            audienceDescription: details?.reason || 'Nexovira Partner Applicant',
-            promotionalExperience: 'Applied through role selector',
-            preferredCategories: ['All'],
-            createdAt: now,
-            updatedAt: now,
-          });
-        }
-
-        await updateDoc(userDocRef, {
-          pendingRole: targetRole,
-          roleApplicationId: appId,
-          updatedAt: serverTimestamp(),
-        });
-
-        setProfile((prev) =>
-          prev
-            ? {
-                ...prev,
-                pendingRole: targetRole,
-                roleApplicationId: appId,
-                updatedAt: now,
-              }
-            : null
-        );
-
-        return {
-          success: true,
-          status: 'PENDING_REVIEW',
-          message:
-            apiMessage ||
-            `Your ${targetRole.toLowerCase()} application has been submitted and is pending review by management.`,
-        };
-      }
-    } catch (err: unknown) {
-      console.error('Role selection failed:', err);
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'Role selection failed. Please try again.',
-      };
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Sign In Flow
-  const signInUser = async (
-    email: string,
-    password: string
-  ): Promise<{ success: boolean; error?: string }> => {
+  const registerUser: AuthContextType["registerUser"] = async (email, password, fullName, phoneNumber, selectedRole = "CUSTOMER") => {
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      return { success: true };
-    } catch (err: unknown) {
-      let message = 'Invalid email or password.';
-      if (err instanceof Error) {
-        if (err.message.includes('auth/user-not-found') || err.message.includes('auth/wrong-password') || err.message.includes('auth/invalid-credential')) {
-          message = 'Invalid email or password. Please verify your credentials.';
-        } else if (err.message.includes('auth/too-many-requests')) {
-          message = 'Access temporarily restricted due to multiple failed attempts. Please try again in a few moments.';
-        } else {
-          message = err.message;
+      const url = "/auth/v1/signup?redirect_to=" + encodeURIComponent(redirectUrl);
+      const res = await supabaseRequest(url, { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { full_name: fullName.trim(), phone_number: phoneNumber?.trim() || "" } }) }, null);
+      const body = await parseResponse(res);
+      if (body.session) {
+        const session = { ...body.session, expires_at: body.session.expires_at || Math.floor(Date.now() / 1000) + (body.session.expires_in || 3600) };
+        setSupabaseSession(session);
+        const appUser = toAppUser(body.user || body.session.user);
+        setUser(appUser);
+        const loaded = await loadProfile(body.user || body.session.user, session.access_token);
+        if (selectedRole !== "CUSTOMER") {
+          loaded.pendingRole = selectedRole;
+          await updateDoc(doc(db, "users", appUser.uid), { pendingRole: selectedRole, updatedAt: new Date().toISOString() });
         }
+        setProfile(loaded);
       }
-      return { success: false, error: message };
-    } finally {
-      setLoading(false);
-    }
+      return { success: true, emailSent: !body.session, emailError: body.session ? undefined : undefined };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Registration failed." }; }
+    finally { setLoading(false); }
   };
 
-  // Google Sign In (Seamless popup option)
-  const signInWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
+  const signInUser: AuthContextType["signInUser"] = async (email, password) => {
     setLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const res = await supabaseRequest("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), password }) }, null);
+      const body = await parseResponse(res);
+      const session = { ...body, expires_at: body.expires_at || Math.floor(Date.now() / 1000) + (body.expires_in || 3600) };
+      setSupabaseSession(session);
+      const rawUser = body.user || await getCurrentAuthUser(session.access_token);
+      setUser(toAppUser(rawUser));
+      setProfile(await loadProfile(rawUser, session.access_token));
       return { success: true };
-    } catch (err: unknown) {
-      let message = 'Google sign-in was cancelled or encountered an issue.';
-      if (err instanceof Error) {
-        message = err.message;
-      }
-      return { success: false, error: message };
-    } finally {
-      setLoading(false);
-    }
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Sign in failed." }; }
+    finally { setLoading(false); }
   };
-
-  // Sign Out Flow
-  const signOutUser = async (): Promise<void> => {
+  const signInWithGoogle: AuthContextType["signInWithGoogle"] = async () => {
+    try {
+      const target = window.location.origin + "/verify-email";
+      window.location.assign("https://zjbjkjryybvgyxjxmful.supabase.co/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(target));
+      return { success: true };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Google sign-in failed." }; }
+  };
+  const signOutUser = async () => {
     setLoading(true);
-    try {
-      await firebaseSignOut(auth);
-      setUser(null);
-      setProfile(null);
-    } catch (err) {
-      console.error('Sign out error:', err);
-    } finally {
-      setLoading(false);
-    }
+    try { const session = getSupabaseSession(); if (session?.access_token) await supabaseRequest("/auth/v1/logout", { method: "POST" }, session.access_token); }
+    catch (error) { console.warn("Supabase sign out notice:", error); }
+    finally { setSupabaseSession(null); setUser(null); setProfile(null); setLoading(false); }
   };
-
-  // Forgot Password Flow (Non-enumerating response)
-  const sendResetInstructions = async (
-    email: string
-  ): Promise<{ success: boolean; message: string }> => {
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-    } catch (err) {
-      console.warn('Password reset invocation completed:', err);
-    }
-    // Always return neutral response to prevent account enumeration
-    return {
-      success: true,
-      message: "If an account exists for this email, you'll receive instructions to reset your password.",
-    };
+  const sendResetInstructions = async (email: string) => {
+    try { await supabaseRequest("/auth/v1/recover?redirect_to=" + encodeURIComponent(redirectUrl), { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) }, null); } catch { /* non-enumerating response */ }
+    return { success: true, message: "If an account exists for this email, you'll receive instructions to reset your password." };
   };
-
-  // Resend Email Verification
-  const resendVerificationEmail = async (): Promise<{
-    success: boolean;
-    message?: string;
-    error?: string;
-  }> => {
-    if (!auth.currentUser) {
-      return { success: false, error: 'No active session found. Please sign in to request a verification email.' };
-    }
+  const resendVerificationEmail = async () => {
+    if (!user?.email) return { success: false, error: "No account email is available. Please sign in again." };
     try {
-      const cleanEmail = auth.currentUser.email || '';
-      const actionCodeSettings = getVerificationActionSettings(cleanEmail);
-      try {
-        await sendEmailVerification(auth.currentUser, actionCodeSettings);
-      } catch (err: unknown) {
-        if (err instanceof Error && err.message.includes('auth/unauthorized-continue-uri')) {
-          await sendEmailVerification(auth.currentUser);
-        } else {
-          throw err;
-        }
-      }
-      return { success: true, message: 'Verification link sent successfully. Please check your inbox and spam folder.' };
-    } catch (err: unknown) {
-      let msg = 'Could not send verification email.';
-      if (err instanceof Error) {
-        if (err.message.includes('auth/too-many-requests')) {
-          msg = 'Too many requests. Please wait a moment before requesting another verification email.';
-        } else {
-          msg = err.message;
-        }
-      }
-      return { success: false, error: msg };
-    }
+      const res = await supabaseRequest("/auth/v1/resend", { method: "POST", body: JSON.stringify({ type: "signup", email: user.email, options: { emailRedirectTo: redirectUrl } }) }, null);
+      await parseResponse(res);
+      return { success: true, message: "Verification email sent. Check your inbox and spam folder." };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Could not resend verification email." }; }
   };
-
-  // Verify Email with action code from link
-  const verifyEmailWithActionCode = async (
-    oobCode: string
-  ): Promise<{ success: boolean; message?: string; error?: string }> => {
+  const verifyEmailWithActionCode = async (tokenHash: string) => {
     try {
-      await applyActionCode(auth, oobCode);
-      if (auth.currentUser) {
-        await auth.currentUser.reload();
-        const updatedUser = auth.currentUser;
-        setUser({ ...updatedUser });
-        const userDocRef = doc(db, 'users', updatedUser.uid);
-        await updateDoc(userDocRef, {
-          emailVerified: true,
-          updatedAt: serverTimestamp(),
-        }).catch(() => null);
-        if (profile) {
-          setProfile({ ...profile, emailVerified: true });
-        }
+      const type = new URLSearchParams(window.location.search).get("type") || "signup";
+      const res = await supabaseRequest("/auth/v1/verify", { method: "POST", body: JSON.stringify({ token_hash: tokenHash, type }) }, null);
+      const body = await parseResponse(res);
+      if (body.access_token) {
+        const session = { ...body, expires_at: body.expires_at || Math.floor(Date.now() / 1000) + (body.expires_in || 3600) };
+        setSupabaseSession(session);
+        const rawUser = body.user || await getCurrentAuthUser(session.access_token);
+        setUser(toAppUser(rawUser)); setProfile(await loadProfile(rawUser, session.access_token));
       }
-      return { success: true, message: 'Your email address has been successfully verified!' };
-    } catch (err: unknown) {
-      let msg = 'The verification link is invalid or has expired.';
-      if (err instanceof Error) {
-        if (err.message.includes('auth/invalid-action-code')) {
-          msg = 'This verification link is invalid or has already been used.';
-        } else if (err.message.includes('auth/expired-action-code')) {
-          msg = 'This verification link has expired. Please request a new verification email.';
-        } else {
-          msg = err.message;
-        }
-      }
-      return { success: false, error: msg };
-    }
+      return { success: true, message: "Your Nexovira account has been verified." };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Verification link is invalid or expired." }; }
   };
-
-  // Reload current user to sync email verification status
-  const reloadCurrentUser = async (): Promise<boolean> => {
-    if (!auth.currentUser) return false;
+  const reloadCurrentUser = async () => {
+    const session = getSupabaseSession();
+    if (!session?.access_token) return false;
     try {
-      await auth.currentUser.reload();
-      const updatedUser = auth.currentUser;
-      setUser({ ...updatedUser });
-
-      if (updatedUser.emailVerified && profile) {
-        const userDocRef = doc(db, 'users', updatedUser.uid);
-        try {
-          await updateDoc(userDocRef, {
-            emailVerified: true,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `users/${updatedUser.uid}`);
-        }
-        setProfile({ ...profile, emailVerified: true });
-      }
-      return updatedUser.emailVerified;
-    } catch (err) {
-      console.error('Failed to reload user state:', err);
-      return false;
-    }
+      const rawUser = await getCurrentAuthUser(session.access_token);
+      const appUser = toAppUser(rawUser); setUser(appUser);
+      setProfile(await loadProfile(rawUser, session.access_token));
+      return appUser.emailVerified;
+    } catch { return false; }
   };
-
-  // Update Profile (Safe fields only: fullName, phoneNumber, photoURL)
-  const updateUserProfileData = async (data: {
-    fullName?: string;
-    phoneNumber?: string;
-    photoURL?: string;
-  }): Promise<{ success: boolean; error?: string }> => {
-    if (!auth.currentUser || !profile) {
-      return { success: false, error: 'Authentication required.' };
-    }
-
+  const updateUserProfileData: AuthContextType["updateUserProfileData"] = async (data) => {
+    const session = getSupabaseSession();
+    if (!session?.access_token || !user || !profile) return { success: false, error: "Authentication required." };
     try {
-      const userDocRef = doc(db, 'users', auth.currentUser.uid);
-      const updates: Record<string, unknown> = {
-        updatedAt: serverTimestamp(),
-      };
-
-      if (data.fullName !== undefined) {
-        const trimmed = data.fullName.trim();
-        if (trimmed.length < 2 || trimmed.length > 100) {
-          return { success: false, error: 'Full name must be between 2 and 100 characters.' };
-        }
-        updates.fullName = trimmed;
-        await updateFirebaseProfile(auth.currentUser, { displayName: trimmed });
-      }
-
-      if (data.phoneNumber !== undefined) {
-        const trimmedPhone = data.phoneNumber.trim();
-        if (trimmedPhone.length > 25) {
-          return { success: false, error: 'Phone number cannot exceed 25 characters.' };
-        }
-        updates.phoneNumber = trimmedPhone;
-      }
-
-      if (data.photoURL !== undefined) {
-        const trimmedUrl = data.photoURL.trim();
-        if (trimmedUrl.length > 500) {
-          return { success: false, error: 'Image URL cannot exceed 500 characters.' };
-        }
-        updates.photoURL = trimmedUrl;
-        await updateFirebaseProfile(auth.currentUser, { photoURL: trimmedUrl });
-      }
-
-      try {
-        await updateDoc(userDocRef, updates);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${auth.currentUser.uid}`);
-      }
-
-      setProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...(data.fullName !== undefined ? { fullName: data.fullName.trim() } : {}),
-              ...(data.phoneNumber !== undefined ? { phoneNumber: data.phoneNumber.trim() } : {}),
-              ...(data.photoURL !== undefined ? { photoURL: data.photoURL.trim() } : {}),
-              updatedAt: new Date().toISOString(),
-            }
-          : null
-      );
-
+      if (data.fullName !== undefined && (data.fullName.trim().length < 2 || data.fullName.trim().length > 100)) return { success: false, error: "Full name must be between 2 and 100 characters." };
+      if (data.phoneNumber !== undefined && data.phoneNumber.trim().length > 25) return { success: false, error: "Phone number cannot exceed 25 characters." };
+      if (data.photoURL !== undefined && data.photoURL.trim().length > 500) return { success: false, error: "Image URL cannot exceed 500 characters." };
+      const metadata: any = {};
+      if (data.fullName !== undefined) metadata.full_name = data.fullName.trim();
+      if (data.photoURL !== undefined) metadata.avatar_url = data.photoURL.trim();
+      if (Object.keys(metadata).length) await parseResponse(await supabaseRequest("/auth/v1/user", { method: "PUT", body: JSON.stringify({ data: metadata }) }, session.access_token));
+      const updates: any = { updatedAt: new Date().toISOString() };
+      if (data.fullName !== undefined) updates.fullName = data.fullName.trim();
+      if (data.phoneNumber !== undefined) updates.phoneNumber = data.phoneNumber.trim();
+      if (data.photoURL !== undefined) updates.photoURL = data.photoURL.trim();
+      await updateDoc(doc(db, "users", user.uid), updates);
+      setProfile({ ...profile, ...updates });
+      setUser({ ...user, displayName: data.fullName ?? user.displayName, photoURL: data.photoURL ?? user.photoURL });
       return { success: true };
-    } catch (err: unknown) {
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'Failed to update profile.',
-      };
-    }
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Profile update failed." }; }
   };
-
-  // Change Password Flow
-  const changePassword = async (
-    currentPassword: string,
-    newPassword: string
-  ): Promise<{ success: boolean; error?: string }> => {
-    if (!auth.currentUser || !auth.currentUser.email) {
-      return { success: false, error: 'Authentication required.' };
-    }
-
+  const changePassword: AuthContextType["changePassword"] = async (currentPassword, newPassword) => {
+    if (!user?.email) return { success: false, error: "Authentication required." };
     try {
-      // Re-authenticate user first for security
-      const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
-      await reauthenticateWithCredential(auth.currentUser, credential);
-
-      // Apply new password
-      await updateFirebasePassword(auth.currentUser, newPassword);
+      const login = await supabaseRequest("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email: user.email, password: currentPassword }) }, null);
+      const session = await parseResponse(login);
+      await parseResponse(await supabaseRequest("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: newPassword }) }, session.access_token));
       return { success: true };
-    } catch (err: unknown) {
-      let msg = 'Failed to update password. Please check your current password.';
-      if (err instanceof Error) {
-        if (err.message.includes('auth/wrong-password') || err.message.includes('auth/invalid-credential')) {
-          msg = 'Current password is incorrect.';
-        } else if (err.message.includes('auth/weak-password')) {
-          msg = 'New password is too weak.';
-        } else {
-          msg = err.message;
-        }
-      }
-      return { success: false, error: msg };
-    }
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Password update failed." }; }
   };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        profile,
-        loading,
-        authReady,
-        registerUser,
-        signInUser,
-        signInWithGoogle,
-        signOutUser,
-        sendResetInstructions,
-        resendVerificationEmail,
-        verifyEmailWithActionCode,
-        reloadCurrentUser,
-        updateUserProfileData,
-        changePassword,
-        selectRole,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  const selectRole: AuthContextType["selectRole"] = async (targetRole, details) => {
+    if (!user || !profile) return { success: false, error: "You must be signed in." };
+    if (targetRole === "CUSTOMER") {
+      try { await updateDoc(doc(db, "users", user.uid), { role: "CUSTOMER", pendingRole: null, roleApplicationId: null, updatedAt: new Date().toISOString() }); setProfile({ ...profile, role: "CUSTOMER", pendingRole: null, roleApplicationId: null }); return { success: true, status: "ACTIVE", message: "Your account role is now Customer." }; }
+      catch (error) { return { success: false, error: error instanceof Error ? error.message : "Could not update role." }; }
+    }
+    const applicationId = "roleapp_" + user.uid + "_" + targetRole.toLowerCase();
+    try {
+      const payload = { applicationId, userId: user.uid, userEmail: user.email || "", userName: profile.fullName, currentRole: profile.role, targetRole, status: "PENDING_REVIEW", reason: details?.reason || "", skills: details?.skills || [], portfolioUrl: details?.portfolioUrl || "", socialChannels: details?.channels || [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      await setDoc(doc(db, "roleApplications", applicationId), payload);
+      if (targetRole === "EXPERT") await setDoc(doc(db, "expertApplications", user.uid), { applicationId: user.uid, userId: user.uid, fullName: profile.fullName, email: user.email, status: "PENDING_REVIEW", skills: details?.skills || [], portfolioUrl: details?.portfolioUrl || "", submittedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      if (targetRole === "AFFILIATE") await setDoc(doc(db, "affiliateApplications", applicationId), { applicationId, userId: user.uid, fullName: profile.fullName, email: user.email, phone: profile.phoneNumber || "", status: "PENDING_REVIEW", promotionChannels: details?.channels || [], audienceDescription: details?.reason || "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      await updateDoc(doc(db, "users", user.uid), { pendingRole: targetRole, roleApplicationId: applicationId, updatedAt: new Date().toISOString() });
+      setProfile({ ...profile, pendingRole: targetRole, roleApplicationId: applicationId });
+      return { success: true, status: "PENDING_REVIEW", message: "Your application has been submitted for review." };
+    } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Role application failed." }; }
+  };
+  return <AuthContext.Provider value={{ user, profile, loading, authReady, registerUser, selectRole, signInUser, signInWithGoogle, signOutUser, sendResetInstructions, resendVerificationEmail, verifyEmailWithActionCode, reloadCurrentUser, updateUserProfileData, changePassword }}>{children}</AuthContext.Provider>;
 };
-
-export const useAuth = (): AuthContextType => {
+export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error("useAuth must be used within an AuthProvider");
   return context;
 };
