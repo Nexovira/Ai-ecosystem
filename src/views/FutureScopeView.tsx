@@ -22,6 +22,15 @@ export const FutureScopeView: React.FC<FutureScopeViewProps> = ({ route }) => {
       return;
     }
     setErrorMessage('');
+    const subject = contactForm.subject.trim() || 'Nexovira inquiry';
+    const body = [
+      `Name: ${contactForm.name.trim() || 'Not provided'}`,
+      `Reply email: ${contactForm.email.trim()}`,
+      '',
+      contactForm.message.trim(),
+    ].join('\\n');
+    const mailto = `mailto:nexoviratech@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = mailto;
     setContactSubmitted(true);
   };
 
@@ -165,10 +174,10 @@ export const FutureScopeView: React.FC<FutureScopeViewProps> = ({ route }) => {
                       <CheckCircle2 className="w-6 h-6" />
                     </div>
                     <h3 className="font-display font-bold text-xl text-white">
-                      Message Received
+                      Email Draft Prepared
                     </h3>
                     <p className="text-sm text-[#CCD2D9] max-w-md mx-auto">
-                      Thank you for reaching out. The Nexovira core team will review your inquiry and follow up shortly via your email.
+                      Your email application should open with your inquiry prepared. Review it and press Send there; the message is not submitted to Nexovira until you send it.
                     </p>
                     <Button
                       variant="outline"
