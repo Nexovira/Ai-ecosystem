@@ -185,7 +185,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
             mimeType: result.mimeType,
             version: editingProduct.fileMetadata?.version || '1.0',
             pageCount: editingProduct.fileMetadata?.pageCount || 1,
-            checksum: `sha256:${result.fileName.length}_${result.fileSize}`,
+            checksum: undefined,
           },
         });
       }
@@ -214,32 +214,32 @@ export const ManagementDigitalProductsPage: React.FC = () => {
       const method = isCreatingProduct ? 'POST' : 'PUT';
 
       const payload = {
-        id: productId,
-        productId,
-        title: editingProduct.title || 'Untitled Publication',
+        id: editingProduct.productId || undefined,
+        productId: editingProduct.productId || undefined,
+        title: editingProduct.title || '',
         description: editingProduct.description || '',
-        shortDescription: editingProduct.shortDescription || editingProduct.description?.slice(0, 160) || '',
-        categorySlug: editingProduct.categorySlug || 'cloud-systems',
-        productType: editingProduct.productType || 'TEMPLATE',
-        price: Number(editingProduct.price) || 0,
+        shortDescription: editingProduct.shortDescription || '',
+        categorySlug: editingProduct.categorySlug || '',
+        productType: editingProduct.productType || 'EBOOK',
+        price: Number(editingProduct.price),
+        isFree: editingProduct.isFree === true,
         currency: 'NGN',
-        coverImage: editingProduct.coverImage || '/assets/images/marketplace_mesh_hub_1790288928550.jpg',
+        coverImage: editingProduct.coverImage || '',
         fileMetadata: {
-          fileName: editingProduct.fileMetadata?.fileName || `${editingProduct.title?.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'document'}.pdf`,
-          fileSize: editingProduct.fileMetadata?.fileSize || 4500000,
-          fileType: editingProduct.fileMetadata?.fileType || 'pdf',
-          mimeType: editingProduct.fileMetadata?.mimeType || 'application/pdf',
-          version: editingProduct.fileMetadata?.version || '1.0',
-          pageCount: editingProduct.fileMetadata?.pageCount || 48,
-          checksum: editingProduct.fileMetadata?.checksum || `sha256:${Date.now()}`,
+          fileName: editingProduct.fileMetadata?.fileName || '',
+          fileSize: Number(editingProduct.fileMetadata?.fileSize) || 0,
+          fileType: editingProduct.fileMetadata?.fileType || '',
+          mimeType: editingProduct.fileMetadata?.mimeType || '',
+          version: editingProduct.fileMetadata?.version || '',
+          pageCount: editingProduct.fileMetadata?.pageCount,
+          checksum: editingProduct.fileMetadata?.checksum,
         },
-        storagePath: editingProduct.storagePath || `protected/digital-products/${productId}/asset.pdf`,
+        storagePath: editingProduct.storagePath || '',
         externalFileUrl: editingProduct.externalFileUrl || '',
-        previewInfo: {
-          previewType: 'PREVIEW_PDF' as const,
-          samplePdfUrl: editingProduct.previewInfo?.samplePdfUrl || undefined,
-        },
-        status: editingProduct.status || 'PUBLISHED',
+        externalReadingUrl: editingProduct.externalReadingUrl || editingProduct.publuuUrl || '',
+        publuuUrl: editingProduct.publuuUrl || editingProduct.externalReadingUrl || '',
+        previewInfo: editingProduct.previewInfo || { previewType: 'EXCERPT' as const },
+        status: editingProduct.status || 'DRAFT',
         updatedAt: new Date().toISOString(),
         createdAt: editingProduct.createdAt || new Date().toISOString(),
       };
@@ -401,19 +401,22 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                 title: '',
                 description: '',
                 shortDescription: '',
-                categorySlug: categories[0]?.slug || 'cloud-systems',
-                productType: 'TEMPLATE',
-                price: 0,
-                status: 'PUBLISHED',
+                categorySlug: categories[0]?.slug || '',
+                productType: 'EBOOK',
+                price: undefined,
+                isFree: false,
+                status: 'DRAFT',
+                coverImage: '',
                 fileMetadata: {
-                  fileName: 'guide.pdf',
-                  fileType: 'pdf',
-                  mimeType: 'application/pdf',
-                  fileSize: 4500000,
-                  version: '1.0',
-                  pageCount: 45,
+                  fileName: '',
+                  fileType: '',
+                  mimeType: '',
+                  fileSize: 0,
+                  version: '',
                 },
-                externalFileUrl: 'https://storage.googleapis.com/nexovira-assets/sample.pdf',
+                externalFileUrl: '',
+                externalReadingUrl: '',
+                publuuUrl: '',
               });
               setIsCreatingProduct(true);
             }}
@@ -748,10 +751,11 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                 <div>
                   <label className="block text-[#CCD2D9] mb-1 font-semibold">Category *</label>
                   <select
-                    value={editingProduct.categorySlug || 'cloud-systems'}
+                    value={editingProduct.categorySlug || ''}
                     onChange={(e) => setEditingProduct({ ...editingProduct, categorySlug: e.target.value })}
                     className="w-full bg-[#01213D] border border-[#0682F4]/30 rounded-lg p-2.5 text-white focus:outline-none focus:border-[#08E6F9]"
                   >
+                    <option value="" disabled>Select a category</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.slug}>
                         {c.name}
@@ -766,31 +770,44 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                     onChange={(e) => setEditingProduct({ ...editingProduct, productType: e.target.value as DigitalProductType })}
                     className="w-full bg-[#01213D] border border-[#0682F4]/30 rounded-lg p-2.5 text-white focus:outline-none focus:border-[#08E6F9]"
                   >
-                    <option value="BLUEPRINT">Technical Blueprint</option>
-                    <option value="EBOOK">Ebook Handbook</option>
-                    <option value="GUIDE">Engineering Guide</option>
-                    <option value="TEMPLATE">Source Code / Template</option>
-                    <option value="WHITE_PAPER">White Paper</option>
+                    <option value="EBOOK">Ebook</option>
+                    <option value="PDF">PDF</option>
+                    <option value="GUIDE">Guide</option>
+                    <option value="TEMPLATE">Template</option>
+                    <option value="DIGITAL_RESOURCE">Digital Resource</option>
+                    <option value="DOCUMENT">Document</option>
+                    <option value="OTHER_APPROVED">Other Approved</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[#CCD2D9] mb-1 font-semibold">Price (NGN) - 0 for Free</label>
+                  <label className="block text-[#CCD2D9] mb-1 font-semibold">Price (NGN)</label>
                   <input
                     type="number"
-                    min="0"
-                    step="500"
-                    value={editingProduct.price ?? 0}
-                    onChange={(e) => setEditingProduct({ ...editingProduct, price: Number(e.target.value) })}
+                    min="1"
+                    step="1"
+                    disabled={editingProduct.isFree === true}
+                    value={editingProduct.isFree ? 0 : (editingProduct.price ?? '')}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, price: e.target.value === '' ? undefined : Number(e.target.value) })}
                     className="w-full bg-[#01213D] border border-[#0682F4]/30 rounded-lg p-2.5 text-white font-mono focus:outline-none focus:border-[#08E6F9]"
                   />
+                </div>
+                <div className="flex items-center gap-2 self-end pb-3">
+                  <input
+                    id="digital-product-free"
+                    type="checkbox"
+                    checked={editingProduct.isFree === true}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, isFree: e.target.checked, price: e.target.checked ? 0 : undefined })}
+                    className="h-4 w-4 accent-sky-500"
+                  />
+                  <label htmlFor="digital-product-free" className="text-xs text-[#CCD2D9]">This publication is free</label>
                 </div>
                 <div>
                   <label className="block text-[#CCD2D9] mb-1 font-semibold">Status *</label>
                   <select
-                    value={editingProduct.status || 'PUBLISHED'}
+                    value={editingProduct.status || 'DRAFT'}
                     onChange={(e) => setEditingProduct({ ...editingProduct, status: e.target.value as DigitalProductStatus })}
                     className="w-full bg-[#01213D] border border-[#0682F4]/30 rounded-lg p-2.5 text-white focus:outline-none focus:border-[#08E6F9]"
                   >
@@ -829,7 +846,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
               {/* Cover Image URL input with external host validation and preview */}
               <div className="space-y-2 p-3 rounded-xl bg-[#011426] border border-[#0682F4]/30">
                 <label className="block text-white font-semibold flex items-center justify-between">
-                  <span>Cover Image URL (e.g., Cloudinary, Unsplash, or CDN)</span>
+                  <span>Cover Image URL (Cloudinary or another HTTPS image host)</span>
                   <span className="text-[10px] text-[#08E6F9] font-mono">External URL</span>
                 </label>
                 <input
