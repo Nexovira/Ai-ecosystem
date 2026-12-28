@@ -4183,12 +4183,10 @@ Respond with a strictly valid JSON object matching this schema:
       });
 
       // If an external deliverable URL is designated (e.g. Google Drive, Cloudinary Raw, Dropbox), redirect authorized user
-      if (
-        deliverable.product.externalFileUrl &&
-        (deliverable.product.externalFileUrl.startsWith('https://') ||
-          deliverable.product.externalFileUrl.startsWith('http://'))
-      ) {
-        return res.redirect(deliverable.product.externalFileUrl);
+      const accessUrl = deliverable.product.externalFileUrl ||
+        deliverable.product.externalReadingUrl || deliverable.product.publuuUrl;
+      if (accessUrl && accessUrl.startsWith('https://')) {
+        return res.redirect(accessUrl);
       }
 
       res.setHeader('Content-Type', deliverable.mimeType);
