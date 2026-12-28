@@ -102,10 +102,12 @@ export async function getDocs(ref: Ref) {
 async function saveRecord(ref: Ref, payload: any, merge: boolean) {
   if (!ref.id) throw new Error("A document id is required.");
   let next = payload ?? {};
-  if (merge) { const old = await getDoc(ref); next = { ...(old.exists() ? old.data() : {}), ...next }; }
+  const existing = await getDoc(ref);
+  if (merge) next = { ...(existing.exists() ? existing.data() : {}), ...next };
   const token = getSupabaseAccessToken();
   const decoded = decodeToken(token);
-  const existing = await getDoc(ref);\n  const row = { collection_path: ref.path, record_id: ref.id, owner_id: existing.exists() ? (existing.data() as any).owner_id ?? decoded?.uid ?? null : decoded?.uid ?? null, is_public: isPublic(next), payload: next };
+  const previousOwner = existing.exists() ? (existing.data() as any).owner_id : null;
+  const row = { collection_path: ref.path, record_id: ref.id, owner_id: previousOwner || decoded?.uid || null, is_public: isPublic(next), payload: next };
   const params = new URLSearchParams({ on_conflict: "collection_path,record_id", select: "record_id" });
   const res = await supabaseRequest("/rest/v1/nexovira_records?" + params.toString(), { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(row) });
   if (!res.ok) throw new Error("Supabase save failed (" + res.status + "): " + await res.text());
@@ -131,11 +133,9 @@ export function writeBatch(_db: unknown) {
       for (const task of tasks) {
         if (task.type === "delete") continue;
         let payload = task.payload ?? {};
-        if (task.merge) {
-          const old = await getDoc(task.ref);
-          payload = { ...(old.exists() ? old.data() : {}), ...payload };
-        }
-        const old = await getDoc(task.ref);\n        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id ?? decoded?.uid ?? null : decoded?.uid ?? null, is_public: isPublic(payload), payload });
+        const old = await getDoc(task.ref);
+        if (task.merge) payload = { ...(old.exists() ? old.data() : {}), ...payload };
+        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id || decoded?.uid || null : decoded?.uid || null, is_public: isPublic(payload), payload });
       }
       if (writes.length) {
         const params = new URLSearchParams({ on_conflict: "collection_path,record_id" });
