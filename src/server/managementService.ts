@@ -266,7 +266,7 @@ export class ManagementService {
 
   /**
    * Helper to retrieve all user profiles from Supabase single source of truth.
-   * Guarantees unique user identities with Firebase UID as the authoritative key.
+   * Guarantees unique user identities with Supabase UID as the authoritative key.
    */
   async getAllUsers(): Promise<UserProfile[]> {
     const list: UserProfile[] = [];
