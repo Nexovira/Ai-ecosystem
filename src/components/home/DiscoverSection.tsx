@@ -18,7 +18,7 @@ export const DiscoverSection: React.FC = () => {
   const cards: DiscoverCardProps[] = [
     {
       title: 'Marketplace',
-      description: 'Discover electronics, appliances, digital publications, and computing essentials verified for quality.',
+      description: 'Explore electronics, appliances, and computing essentials available in the Marketplace.',
       actionText: 'Browse Marketplace',
       path: '/marketplace',
       icon: ShoppingBag,
@@ -26,7 +26,7 @@ export const DiscoverSection: React.FC = () => {
     },
     {
       title: 'Tech & Digital Services',
-      description: 'Connect with verified software engineers, UI/UX designers, and cloud architects for your project requirements.',
+      description: 'Explore software engineering, UI/UX design, and cloud architecture services for your project requirements.',
       actionText: 'Explore Services',
       path: '/services',
       icon: Briefcase,
