@@ -45,21 +45,12 @@ export class CommerceService {
    * Enforces Anti-Resurrection: Deleted or tombstoned items will NEVER be returned or fallback to memory.
    */
   async getProductById(productId: string): Promise<Product | null> {
-    if (antiResurrectionService.isTombstoned('product', productId) || this.deletedProductIds.has(productId)) {
-      return null;
-    }
-    try {
-      const pDoc = await getDoc(doc(db, 'products', productId)).catch(() => null);
-      if (pDoc && pDoc.exists()) {
-        const prod = pDoc.data() as Product;
-        if (prod && !antiResurrectionService.isTombstoned('product', prod.productId)) {
-          return prod;
-        }
-      }
-    } catch {
-      // Safe error handling
-    }
-    return null;
+    if (antiResurrectionService.isTombstoned('product', productId) || this.deletedProductIds.has(productId)) return null;
+    const snapshot = await getDoc(doc(db, 'products', productId));
+    if (!snapshot.exists()) return null;
+    const product = snapshot.data() as Product;
+    if (!product.productId) product.productId = snapshot.id;
+    return antiResurrectionService.isTombstoned('product', product.productId) ? null : product;
   }
 
   /**
@@ -821,24 +812,10 @@ export class CommerceService {
    * Retrieves all orders across the ecosystem for authorized management.
    */
   async getAllOrdersForManagement(): Promise<Order[]> {
-    const memoryOrders = [...this.ordersCache];
-    try {
-      const snap = await getDocs(collection(db, 'orders')).catch(() => null);
-      if (snap && snap.docs) {
-        snap.forEach((d) => {
-          const o = d.data() as Order;
-          if (!memoryOrders.some((existing) => existing.orderId === o.orderId)) {
-            memoryOrders.push(o);
-          }
-        });
-      }
-    } catch {
-      // Graceful fallback to server-authoritative in-memory ledger
-    }
-
-    return memoryOrders.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    const snapshot = await getDocs(collection(db, 'orders'));
+    return snapshot.docs
+      .map((entry) => entry.data() as Order)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   }
 
   /**
@@ -929,26 +906,16 @@ export class CommerceService {
    * Authoritative Supabase single source of truth.
    */
   async getAllProductsForManagement(): Promise<Product[]> {
-    const list: Product[] = [];
-
-    try {
-      const snap = await getDocs(collection(db, 'products')).catch(() => null);
-      if (snap && snap.docs && snap.docs.length > 0) {
-        snap.forEach((d) => {
-          const p = d.data() as Product;
-          if (
-            !antiResurrectionService.isTombstoned('product', p.productId) &&
-            !this.deletedProductIds.has(p.productId)
-          ) {
-            list.push(p);
-          }
-        });
-      }
-    } catch {
-      // Safe catch
-    }
-
-    return list;
+    const snapshot = await getDocs(collection(db, 'products'));
+    return snapshot.docs
+      .map((entry) => {
+        const product = entry.data() as Product;
+        return { ...product, productId: product.productId || entry.id };
+      })
+      .filter((product) =>
+        !antiResurrectionService.isTombstoned('product', product.productId) &&
+        !this.deletedProductIds.has(product.productId)
+      );
   }
 
   /**
