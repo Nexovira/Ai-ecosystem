@@ -15,8 +15,8 @@ import {
 } from '../types/services';
 import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
 import { safeApiFetch } from '../lib/apiClient';
-import { db } from '../lib/firebase';
-import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from 'firebase/firestore';
+import { db } from "../lib/supabaseRecords";
+import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from "../lib/supabaseRecords";
 import { sanitizeFirestoreData } from '../utils/productNormalization';
 
 interface ServicesContextType {
