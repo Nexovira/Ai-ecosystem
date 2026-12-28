@@ -65,7 +65,7 @@ export function limit(count: number): Constraint { return { kind: "limit", count
 export const serverTimestamp = () => new Date().toISOString();
 export function query(ref: Ref, ...constraints: Constraint[]): Ref { return { ...ref, constraints }; }
 function isPublic(payload: any) {
-  const status = String(payload?.status ?? payload?.publicationStatus ?? "").toLowerCase();
+  const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.verificationStatus ?? "").toLowerCase();
   return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true || ["published", "verified", "approved"].includes(status);
 }
 function documentSnapshot(row: any) { return { id: row.record_id, exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
@@ -119,11 +119,30 @@ export async function deleteDoc(ref: Ref) {
   if (!res.ok) throw new Error("Supabase delete failed (" + res.status + "): " + await res.text());
 }
 export function writeBatch(_db: unknown) {
-  const tasks: Array<() => Promise<void>> = [];
+  const tasks: Array<{ type: "set" | "update" | "delete"; ref: Ref; payload?: any; merge?: boolean }> = [];
   return {
-    set(ref: Ref, payload: any, options?: { merge?: boolean }) { tasks.push(() => setDoc(ref, payload, options)); return this; },
-    update(ref: Ref, payload: any) { tasks.push(() => updateDoc(ref, payload)); return this; },
-    delete(ref: Ref) { tasks.push(() => deleteDoc(ref)); return this; },
-    async commit() { for (const task of tasks) await task(); },
+    set(ref: Ref, payload: any, options?: { merge?: boolean }) { tasks.push({ type: "set", ref, payload, merge: Boolean(options?.merge) }); return this; },
+    update(ref: Ref, payload: any) { tasks.push({ type: "update", ref, payload, merge: true }); return this; },
+    delete(ref: Ref) { tasks.push({ type: "delete", ref }); return this; },
+    async commit() {
+      const token = getSupabaseAccessToken();
+      const decoded = decodeToken(token);
+      const writes = [];
+      for (const task of tasks) {
+        if (task.type === "delete") continue;
+        let payload = task.payload ?? {};
+        if (task.merge) {
+          const old = await getDoc(task.ref);
+          payload = { ...(old.exists() ? old.data() : {}), ...payload };
+        }
+        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: decoded?.uid ?? null, is_public: isPublic(payload), payload });
+      }
+      if (writes.length) {
+        const params = new URLSearchParams({ on_conflict: "collection_path,record_id" });
+        const res = await supabaseRequest("/rest/v1/nexovira_records?" + params.toString(), { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(writes) });
+        if (!res.ok) throw new Error("Supabase batch write failed (" + res.status + "): " + await res.text());
+      }
+      for (const task of tasks) if (task.type === "delete") await deleteDoc(task.ref);
+    },
   };
 }
