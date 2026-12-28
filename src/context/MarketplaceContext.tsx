@@ -19,7 +19,6 @@ import {
   MarketplaceFilterState,
   MarketplaceSortOption,
 } from '../types/marketplace';
-import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { safeApiFetch } from '../lib/apiClient';
 import { sanitizeSupabaseData } from '../utils/productNormalization';
 
@@ -146,15 +145,6 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
         });
       }
 
-      // If no published products exist yet in Supabase, load standard initial hardware catalog
-      if (loadedProducts.length === 0) {
-        INITIAL_PRODUCTS.forEach((p) => {
-          if (!tombstoneIds.has(p.productId)) {
-            loadedProducts.push(p);
-          }
-        });
-      }
-
       setProducts(loadedProducts);
 
       // 3. Categories from Supabase authoritative source (Physical Hardware Only)
@@ -179,14 +169,6 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           }
         });
         loadedCats.sort((a, b) => (a.order || 0) - (b.order || 0));
-      }
-
-      if (loadedCats.length === 0) {
-        INITIAL_CATEGORIES.forEach((c) => {
-          if (!tombstoneIds.has(c.categoryId) && !tombstoneIds.has(`product_category_${c.categoryId}`)) {
-            loadedCats.push(c);
-          }
-        });
       }
 
       setCategories(loadedCats);
