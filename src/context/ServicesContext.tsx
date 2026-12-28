@@ -585,52 +585,23 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (requestId: string, status: ProjectRequestStatus, note?: string): Promise<{ success: boolean; error?: string }> => {
       if (!user) return { success: false, error: 'Authentication required' };
       try {
-        const res = await safeApiFetch(`/api/services/requests/${requestId}/status`, {
+        const res = await safeApiFetch<{ success: boolean; error?: string }>(`/api/services/requests/${requestId}/status`, {
           method: 'PATCH',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
-            status,
-            note,
-            userId: user.uid,
-            userRole: profile?.role || 'CUSTOMER',
-          }),
+          body: JSON.stringify({ status, note }),
         });
-        const resAny = res as any;
-        if (res.success) {
-          fetchCustomerRequests();
-          fetchExpertProjects();
-          if (['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '')) {
-            fetchManagementRequests();
-          }
+        if (res.success && res.data?.success) {
+          await fetchCustomerRequests();
+          await fetchExpertProjects();
+          if (['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '')) await fetchManagementRequests();
           return { success: true };
         }
-
-        // Direct Supabase fallback
-        if (db) {
-          try {
-            await setDoc(
-              doc(db, 'projectRequests', requestId),
-              sanitizeSupabaseData({
-                status,
-                updatedAt: new Date().toISOString(),
-              }),
-              { merge: true }
-            );
-            fetchCustomerRequests();
-            fetchExpertProjects();
-            return { success: true };
-          } catch (directErr) {
-            console.warn('Direct Supabase status update fallback notice:', directErr);
-          }
-        }
-
-        return { success: false, error: res.error || resAny?.message || 'Failed to update status' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to update status' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, profile, getAuthHeaders, fetchCustomerRequests, fetchExpertProjects]
+    [user, profile, getAuthHeaders, fetchCustomerRequests, fetchExpertProjects, fetchManagementRequests]
   );
 
   // Project Communication Updates
