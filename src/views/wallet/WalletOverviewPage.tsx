@@ -23,8 +23,8 @@ import {
   Lock,
 } from 'lucide-react';
 import { safeApiFetch } from '../../lib/apiClient';
-import { db } from '../../lib/firebase';
-import { collection, query, where, getDocs, limit, orderBy } from 'firebase/firestore';
+import { db } from "../../lib/supabaseRecords";
+import { collection, query, where, getDocs, limit, orderBy } from "../../lib/supabaseRecords";
 
 export const WalletOverviewPage: React.FC = () => {
   const { navigate } = useRouter();
@@ -78,7 +78,7 @@ export const WalletOverviewPage: React.FC = () => {
         return;
       }
 
-      // Layer 2: Dual-Layer Direct Firestore Fallback
+      // Layer 2: Dual-Layer Direct Supabase Fallback
       if (db) {
         try {
           const wSnap = await getDocs(query(collection(db, 'wallets'), where('ownerId', '==', user.uid)));
@@ -143,7 +143,7 @@ export const WalletOverviewPage: React.FC = () => {
           }
           return;
         } catch (dbErr) {
-          console.warn('Direct Firestore wallet retrieval fallback warning:', dbErr);
+          console.warn('Direct Supabase wallet retrieval fallback warning:', dbErr);
         }
       }
 
