@@ -32,8 +32,8 @@ import {
   Check,
 } from 'lucide-react';
 import { uploadDigitalProductAsset, UploadedFileResult } from '../../services/storageService';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { doc, setDoc, deleteDoc } from "../../lib/supabaseRecords";
+import { db } from "../../lib/supabaseRecords";
 import { sanitizeFirestoreData } from '../../utils/productNormalization';
 import { safeApiFetch } from '../../lib/apiClient';
 
