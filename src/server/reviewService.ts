@@ -7,8 +7,8 @@ import {
   updateDoc,
   query,
   where,
-} from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db, auth } from "../lib/supabaseRecords";
 import {
   Review,
   ReviewReport,
