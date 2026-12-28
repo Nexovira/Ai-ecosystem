@@ -81,14 +81,14 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
     setOptimizing(true);
     setAiNotice(null);
     try {
-      const headers: HeadersInit = { 'Content-Type': 'application/json' };
-      if (user) {
-        headers['x-user-id'] = user.uid;
-        headers['x-user-role'] = profile?.role || 'ADMIN';
-      }
-      const res = await fetch('/api/ai/seller/optimize-listing', {
+      const res = await safeApiFetch<{
+        success: boolean;
+        optimizedTitle?: string;
+        optimizedDescription?: string;
+        readabilityScore?: string;
+        error?: string;
+      }>('/api/ai/management/optimize-product-listing', {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           currentTitle: name,
           currentDescription: fullDescription || shortDescription,
@@ -96,26 +96,26 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
           price: Number(price) || 0,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = res.data;
+      if (res.success && data?.success) {
         if (data.optimizedTitle) setName(data.optimizedTitle);
         if (data.optimizedDescription) {
           setFullDescription(data.optimizedDescription);
-          setShortDescription(data.optimizedDescription.slice(0, 160) + '...');
+          setShortDescription(data.optimizedDescription.slice(0, 160));
         }
-        setAiNotice(`Listing optimized! Readability rating: ${data.readabilityScore || 'Clear & High Conversion'}. Please review and approve before saving.`);
+        setAiNotice(`Listing optimized. Readability rating: ${data.readabilityScore || 'Not provided'}. Review the content before saving.`);
       } else {
-        setAiNotice(data.error || 'AI copy service temporarily unavailable.');
+        setAiNotice(data?.error || res.error || 'AI copy service temporarily unavailable.');
       }
-    } catch {
-      setAiNotice('Failed to reach AI optimization engine.');
+    } catch (err: unknown) {
+      setAiNotice(err instanceof Error ? err.message : 'Failed to reach AI optimization engine.');
     } finally {
       setOptimizing(false);
     }
   };
 
   // Multiple Images Support
-  const [primaryImageUrl, setPrimaryImageUrl] = useState(tvImg);
+  const [primaryImageUrl, setPrimaryImageUrl] = useState('');
   const [additionalImages, setAdditionalImages] = useState<string[]>([]);
   const [primaryError, setPrimaryError] = useState<string | null>(null);
   const [additionalErrors, setAdditionalErrors] = useState<Record<number, string>>({});
@@ -125,10 +125,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   // Specifications
-  const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([
-    { key: 'Color', value: 'Space Gray' },
-    { key: 'Warranty', value: '1 Year Manufacturer Direct' },
-  ]);
+  const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([]);
 
   // Product Variants
   const [hasVariants, setHasVariants] = useState(false);
@@ -137,10 +134,10 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   >([]);
 
   // Logistics & Warranty
-  const [warrantyInfo, setWarrantyInfo] = useState('12 Months Official Manufacturer Warranty');
-  const [returnPolicy, setReturnPolicy] = useState('7 Days Hassle-Free Replacement for Verified Defects');
-  const [shippingWeight, setShippingWeight] = useState<number | ''>(1.5);
-  const [tags, setTags] = useState('electronics, premium, nexovira');
+  const [warrantyInfo, setWarrantyInfo] = useState('');
+  const [returnPolicy, setReturnPolicy] = useState('');
+  const [shippingWeight, setShippingWeight] = useState<number | ''>('');
+  const [tags, setTags] = useState('');
 
   // Submit Feedback
   const [submitting, setSubmitting] = useState(false);
