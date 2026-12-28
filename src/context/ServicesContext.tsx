@@ -147,6 +147,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setCategories(list);
         }
       }
+      setCategories([]);
     } catch (err) {
       console.warn('Categories fetch notice:', err);
       if (db) {
@@ -223,6 +224,8 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return list;
         }
       }
+      setExperts([]);
+      return [];
     } catch (e) {
       console.warn('Error fetching experts:', e);
       if (db) {
@@ -262,6 +265,8 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // ignore
         }
       }
+      setExperts([]);
+      return [];
     } finally {
       setLoadingExperts(false);
     }
