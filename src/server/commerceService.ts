@@ -551,7 +551,7 @@ export class CommerceService {
 
     await transactionAccountingService.recordConfirmedOrderFinancials(
       confirmedOrder,
-      verifyResult?.channel || order.paymentMethod || 'card'
+      verifyResult?.channel || order.paymentProvider || 'PAYSTACK'
     );
 
     notificationService.dispatch({
