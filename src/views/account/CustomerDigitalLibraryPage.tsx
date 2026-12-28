@@ -85,7 +85,7 @@ export const CustomerDigitalLibraryPage: React.FC = () => {
               My Digital Library &amp; Deliverables
             </h1>
             <p className="text-xs sm:text-sm text-[#CCD2D9] max-w-2xl leading-relaxed">
-              Access and download your purchased technical ebooks, system blueprints, spreadsheets, and developer kits anytime. Downloads are cryptographically secured and tracked against your user license.
+              Access your purchased ebooks and digital publications from one place. Reader links are available only for active purchase entitlements; external reading content remains hosted by its publisher.
             </p>
           </div>
 
