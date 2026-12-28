@@ -645,6 +645,33 @@ export class DigitalProductService {
     return { success: true, mode: 'ARCHIVED', reason };
   }
 
+  // Management view includes drafts, unpublished and archived publications.
+  public async getAllProductsForManagement(filters: {
+    status?: string;
+    search?: string;
+    category?: string;
+  } = {}): Promise<{ products: DigitalProduct[]; total: number }> {
+    await this.init();
+
+    let list = Array.from(this.productsCache.values());
+    if (filters.status && filters.status !== 'ALL') {
+      list = list.filter((product) => product.status === filters.status);
+    }
+    if (filters.category && filters.category !== 'ALL') {
+      list = list.filter((product) => product.categorySlug === filters.category || product.category === filters.category);
+    }
+    if (filters.search?.trim()) {
+      const term = filters.search.toLowerCase().trim();
+      list = list.filter((product) =>
+        product.title.toLowerCase().includes(term) ||
+        product.creatorName.toLowerCase().includes(term) ||
+        product.productId.toLowerCase().includes(term)
+      );
+    }
+    list.sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
+    return { products: list, total: list.length };
+  }
+
   public async moderateProduct(
     productId: string,
     newStatus: DigitalProductStatus,
