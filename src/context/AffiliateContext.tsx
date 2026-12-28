@@ -166,7 +166,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               affiliateCode: cleanRef,
-              destinationSlug: window.location.pathname.replace(/^\\//, ''),
+              destinationSlug: window.location.pathname.replace(/^\//, ''),
             }),
           }).catch(() => {});
         }
