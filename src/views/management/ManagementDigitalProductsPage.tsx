@@ -283,8 +283,6 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     try {
       const isPermanent = deleteMode === 'PERMANENT';
 
-      const isPermanent = deleteMode === 'PERMANENT';
-
       const res = await safeApiFetch<{ success: boolean; error?: string; mode?: string; reason?: string }>(
         `/api/management/digital-products/${deleteProductTarget.productId}?permanent=${isPermanent}`,
         {
