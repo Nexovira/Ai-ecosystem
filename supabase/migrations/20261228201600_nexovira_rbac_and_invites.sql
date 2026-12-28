@@ -36,7 +36,7 @@ drop policy if exists "Super admins can manage roles" on public.nexovira_user_ro
 create policy "Super admins can manage roles" on public.nexovira_user_roles for all to authenticated using (private.nexovira_has_role(array['super_admin'])) with check (private.nexovira_has_role(array['super_admin']));
 drop policy if exists "Super admins can manage invitations" on public.nexovira_role_invites;
 create policy "Super admins can manage invitations" on public.nexovira_role_invites for all to authenticated using (private.nexovira_has_role(array['super_admin'])) with check (private.nexovira_has_role(array['super_admin']));
-revoke all on function public.nexovira_has_role(text[]) from public, anon, authenticated;
+drop function if exists public.nexovira_has_role(text[]);
 create or replace function public.nexovira_accept_role_invitation()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
