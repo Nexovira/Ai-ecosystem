@@ -33,8 +33,8 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "../.
 import { db } from "../../lib/supabaseRecords";
 import { safeApiFetch } from '../../lib/apiClient';
 import {
-  normalizeProductForFirestore,
-  normalizeProductUpdatesForFirestore,
+  normalizeProductForSupabase,
+  normalizeProductUpdatesForSupabase,
 } from '../../utils/productNormalization';
 
 // Preset studio asset options for quick selection
@@ -426,7 +426,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
       if (isEditing && productId) {
         // Update existing product
         const productRef = doc(db, 'products', productId);
-        const updates = normalizeProductUpdatesForFirestore(inputData, existingProduct || undefined);
+        const updates = normalizeProductUpdatesForSupabase(inputData, existingProduct || undefined);
         updates.updatedAt = serverTimestamp();
         await updateDoc(productRef, updates);
 
@@ -453,7 +453,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
         const newProductId = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
         const sellerId = 'seller-admin';
 
-        const firestoreDoc = normalizeProductForFirestore(newProductId, sellerId, inputData, {
+        const supabaseDoc = normalizeProductForSupabase(newProductId, sellerId, inputData, {
           isPublished: productStatus === 'PUBLISHED',
           timestamps: {
             createdAt: serverTimestamp(),
@@ -463,7 +463,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
         });
 
         const productRef = doc(db, 'products', newProductId);
-        await setDoc(productRef, firestoreDoc);
+        await setDoc(productRef, supabaseDoc);
 
         // Clear any tombstone
         await deleteDoc(doc(db, 'tombstones', `product_${newProductId}`)).catch(() => {});
