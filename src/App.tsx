@@ -12,6 +12,7 @@ import { SignInPage } from './views/auth/SignInPage';
 import { RegisterPage } from './views/auth/RegisterPage';
 import { SelectRolePage } from './views/auth/SelectRolePage';
 import { ForgotPasswordPage } from './views/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from './views/auth/ResetPasswordPage';
 import { VerifyEmailPage } from './views/auth/VerifyEmailPage';
 import { AccountPage } from './views/account/AccountPage';
 import { AccountProfilePage } from './views/account/AccountProfilePage';
@@ -280,6 +281,8 @@ const MainRouterView: React.FC = () => {
 
     case '/forgot-password':
       return <ForgotPasswordPage />;
+    case '/reset-password':
+      return <ResetPasswordPage />;
 
     case '/verify-email':
       return <VerifyEmailPage />;
