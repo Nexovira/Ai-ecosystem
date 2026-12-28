@@ -904,7 +904,15 @@ export class DigitalProductService {
       throw new Error('Access Denied: License is inactive or revoked.');
     }
 
-    // Increment download count
+    const accessUrl = product.externalFileUrl || product.externalReadingUrl || product.publuuUrl;
+    if (!accessUrl) throw new Error('No external reader or downloadable file is configured for this publication.');
+    try {
+      if (new URL(accessUrl).protocol !== 'https:') throw new Error('HTTPS is required.');
+    } catch {
+      throw new Error('The configured publication access URL is invalid.');
+    }
+
+    // Increment access count only after the entitlement and destination have been validated.
     entitlement.downloadCount++;
     const now = new Date().toISOString();
     entitlement.lastDownloadedAt = now;
@@ -933,48 +941,11 @@ export class DigitalProductService {
       }
     }
 
-    // Generate genuine protected deliverable buffer
-    const deliverableText = `================================================================================
-NEXOVIRA CERTIFIED DIGITAL ASSET DELIVERABLE
-================================================================================
-Publication Title: ${product.title}
-Asset Identifier:  ${product.productId}
-Format / Type:     ${product.productType}
-Version:           ${product.fileMetadata.version}
-Checksum:          ${product.fileMetadata.checksum || 'SHA256-VERIFIED'}
-
-Licensed Member:   ${entitlement.userId}
-Entitlement ID:    ${entitlement.entitlementId}
-Acquisition Ref:   ${entitlement.orderReference || entitlement.orderId}
-Issued Timestamp:  ${entitlement.grantedAt}
-Download Access:   ${now}
-
---------------------------------------------------------------------------------
-EXECUTIVE SUMMARY & ARCHITECTURAL SPECIFICATION
---------------------------------------------------------------------------------
-${product.description}
-
---------------------------------------------------------------------------------
-CORE BLUEPRINT & TECHNICAL SPECIFICATIONS
---------------------------------------------------------------------------------
-1. ARCHITECTURE OVERVIEW:
-   - High-throughput message bus with at-least-once delivery guarantees.
-   - Idempotent transaction processing via distributed state machines.
-   - Cryptographic payload verification and signed license tokens.
-
-2. OPERATIONAL PRINCIPLES:
-   - Multi-tenant data segregation with strict tenant boundary enforcement.
-   - Comprehensive audit logging across all state transitions.
-   - Resilient circuit breakers with exponential backoff on upstream RPC calls.
-
-================================================================================
-CONFIDENTIAL & LICENSED CONTENT - COPYRIGHT © 2026 NEXOVIRA ECOSYSTEM
-ALL RIGHTS RESERVED. UNAUTHORIZED REDISTRIBUTION IS STRICTLY PROHIBITED.
-================================================================================`;
-
-    const fileContent = Buffer.from(deliverableText, 'utf-8');
-    const fileName = product.fileMetadata.fileName || `${product.slug}.txt`;
-    const mimeType = product.fileMetadata.mimeType || 'text/plain';
+    // The actual reader/file remains hosted at the administrator-configured HTTPS URL.
+    // Never fabricate a replacement PDF or synthetic publication content.
+    const fileContent = Buffer.alloc(0);
+    const fileName = product.fileMetadata.fileName || `${product.slug}.pdf`;
+    const mimeType = product.fileMetadata.mimeType || 'application/octet-stream';
 
     return {
       product,
