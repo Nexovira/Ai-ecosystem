@@ -5,7 +5,7 @@ export const SUPABASE_PUBLISHABLE_KEY = viteEnv.VITE_SUPABASE_PUBLISHABLE_KEY ||
 const SESSION_KEY = "nexovira_supabase_session";
 type TokenProvider = () => string | null;
 let tokenProvider: TokenProvider = () => {
-  if (typeof window === "undefined") return processEnv.SUPABASE_SERVICE_ROLE_KEY || processEnv.SUPABASE_SECRET_KEY || processEnv.SUPABASE_ACCESS_TOKEN || null;
+  if (typeof window === "undefined") return processEnv.SUPABASE_SERVICE_ROLE_KEY || processEnv.SUPABASE_SECRET_KEY || null;
   try { return JSON.parse(window.localStorage.getItem(SESSION_KEY) || "null")?.access_token ?? null; } catch { return null; }
 };
 export function configureSupabaseTokenProvider(provider: TokenProvider) { tokenProvider = provider; }
