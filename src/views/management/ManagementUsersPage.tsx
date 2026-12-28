@@ -26,8 +26,8 @@ import {
 } from 'lucide-react';
 import { ManagementUserItem } from '../../types/management';
 import { AccountStatus, UserRole, RoleApplication } from '../../types/auth';
-import { collection, getDocs, doc, updateDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { collection, getDocs, doc, updateDoc, setDoc, deleteDoc } from "../../lib/supabaseRecords";
+import { db } from "../../lib/supabaseRecords";
 import { safeApiFetch } from '../../lib/apiClient';
 
 export const ManagementUsersPage: React.FC = () => {
