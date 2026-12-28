@@ -17,7 +17,7 @@ const resolvedFirebaseConfig = {
   messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
   appId: viteEnv.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
   measurementId: viteEnv.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfig.measurementId,
-  firestoreDatabaseId: viteEnv.VITE_FIREBASE_FIRESTORE_DATABASE_ID || resolvedFirebaseConfig.firestoreDatabaseId,
+  firestoreDatabaseId: viteEnv.VITE_FIREBASE_FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId,
 };
 
 const requiredFirebaseFields = ['apiKey', 'authDomain', 'projectId', 'appId'] as const;
@@ -38,10 +38,10 @@ try {
     {
       experimentalForceLongPolling: true, // Prevents idle gRPC streaming timeouts and stream drops across proxy/cloud environments
     },
-    firebaseConfig.firestoreDatabaseId
+    resolvedFirebaseConfig.firestoreDatabaseId
   );
 } catch {
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  dbInstance = getFirestore(app, resolvedFirebaseConfig.firestoreDatabaseId);
 }
 
 export const db = dbInstance;
