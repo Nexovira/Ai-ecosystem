@@ -310,7 +310,8 @@ export class DigitalProductService {
   public async getProductBySlugOrId(slugOrId: string): Promise<DigitalProduct | null> {
     await this.init();
     for (const p of this.productsCache.values()) {
-      if (p.slug === slugOrId || p.productId === slugOrId || p.id === slugOrId) {
+      if ((p.slug === slugOrId || p.productId === slugOrId || p.id === slugOrId) &&
+          p.status === 'PUBLISHED' && p.visibility === 'PUBLIC') {
         return p;
       }
     }
