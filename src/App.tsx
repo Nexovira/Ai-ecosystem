@@ -120,32 +120,68 @@ import { NotFoundPage } from './views/common/NotFoundPage';
 
 const ReferralRedirect: React.FC<{ path: string }> = ({ path }) => {
   React.useEffect(() => {
-    try {
-      const pathname = path.split('?')[0];
-      const segments = pathname.split('/').filter(Boolean);
-      const affiliateCode = decodeURIComponent(segments[1] || '').trim().toUpperCase();
-      if (!/^[A-Z0-9_-]{3,64}$/.test(affiliateCode)) {
-        window.location.replace('/');
-        return;
+    let cancelled = false;
+
+    const resolveReferral = async () => {
+      try {
+        const pathname = path.split('?')[0];
+        const segments = pathname.split('/').filter(Boolean);
+        const affiliateCode = decodeURIComponent(segments[1] || '').trim().toUpperCase();
+        if (!/^[A-Z0-9_-]{3,64}$/.test(affiliateCode)) {
+          window.location.replace('/marketplace');
+          return;
+        }
+
+        const destinationSlug = segments[2] || undefined;
+        const incomingParams = new URLSearchParams(window.location.search);
+        const offerId = incomingParams.get('offer') || undefined;
+        let destinationPath = '/marketplace';
+        let clickRecorded = false;
+
+        // Resolve and record the referral through the backend so product/course slugs
+        // reach their actual destination instead of being mistaken for hub names.
+        try {
+          const response = await fetch('/api/affiliates/track-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ affiliateCode, destinationSlug, offerId }),
+          });
+          const result = await response.json();
+          if (
+            response.ok &&
+            result?.success === true &&
+            typeof result.targetPath === 'string' &&
+            result.targetPath.startsWith('/') &&
+            !result.targetPath.startsWith('//')
+          ) {
+            const resolved = new URL(result.targetPath, window.location.origin);
+            if (resolved.origin === window.location.origin) {
+              destinationPath = resolved.pathname + resolved.search;
+              clickRecorded = true;
+            }
+          }
+        } catch (error) {
+          console.warn('Referral tracking endpoint unavailable; using safe fallback destination.', error);
+        }
+
+        if (cancelled) return;
+        const destination = new URL(destinationPath, window.location.origin);
+        destination.searchParams.set('ref', affiliateCode);
+        if (clickRecorded) destination.searchParams.set('refTracked', '1');
+        if (offerId) destination.searchParams.set('offer', offerId);
+        window.location.replace(`${destination.pathname}${destination.search}`);
+      } catch (error) {
+        console.error('Unable to process Nexovira referral link:', error);
+        if (!cancelled) window.location.replace('/marketplace');
       }
-      // Only allow known internal destinations; never accept an arbitrary redirect URL.
-      const destinations: Record<string, string> = {
-        marketplace: '/marketplace',
-        services: '/services',
-        academy: '/academy',
-        digital: '/digital-products',
-        'digital-products': '/digital-products',
-        affiliate: '/affiliate',
-      };
-      const destination = destinations[(segments[2] || '').toLowerCase()] || '/';
-      const params = new URLSearchParams(window.location.search);
-      params.set('ref', affiliateCode);
-      window.location.replace(`${destination}?${params.toString()}`);
-    } catch (error) {
-      console.error('Unable to process Nexovira referral link:', error);
-      window.location.replace('/');
-    }
+    };
+
+    void resolveReferral();
+    return () => {
+      cancelled = true;
+    };
   }, [path]);
+
   return (
     <div className="min-h-[60vh] flex items-center justify-center bg-[#000000] px-4">
       <div className="flex flex-col items-center gap-3 text-center">
