@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
-import { db } from '../../lib/firebase';
+import { db } from '../../lib/supabase';
 import { collection, getDocs, doc, setDoc, updateDoc, getDoc } from "../../lib/supabaseRecords";
 import {
   ShieldCheck,
@@ -168,10 +168,10 @@ export const ManagementAffiliatePage: React.FC = () => {
         if (commsRes.ok && commsRes.data?.commissions) setCommissions(commsRes.data.commissions);
         if (paysRes.ok && paysRes.data?.payouts) setPayouts(paysRes.data.payouts);
       } catch (networkErr) {
-        console.warn('API fetch error, falling back to Firestore directly:', networkErr);
+        console.warn('API fetch error, falling back to Supabase directly:', networkErr);
       }
 
-      // Direct Firestore authoritative check/fallback if needed
+      // Direct Supabase authoritative check/fallback if needed
       if (db) {
         try {
           const [appsSnap, affsSnap, offersSnap, commsSnap, paysSnap] = await Promise.all([
@@ -198,7 +198,7 @@ export const ManagementAffiliatePage: React.FC = () => {
             setPayouts(paysSnap.docs.map((d) => d.data() as PayoutRequest));
           }
         } catch (fsErr) {
-          console.warn('Direct Firestore fetch note:', fsErr);
+          console.warn('Direct Supabase fetch note:', fsErr);
         }
       }
     } catch (err) {
@@ -236,10 +236,10 @@ export const ManagementAffiliatePage: React.FC = () => {
           handled = true;
         }
       } catch (networkErr) {
-        console.warn('API review endpoint error, using Firestore directly:', networkErr);
+        console.warn('API review endpoint error, using Supabase directly:', networkErr);
       }
 
-      // If API was not reachable or serverless function errored, write directly to Firestore (admin authorized)
+      // If API was not reachable or serverless function errored, write directly to Supabase (admin authorized)
       if (!handled && db) {
         const now = new Date().toISOString();
         const appRef = doc(db, 'affiliateApplications', selectedApp.applicationId);
