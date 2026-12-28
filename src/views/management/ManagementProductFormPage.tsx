@@ -29,8 +29,8 @@ import { ProductFormInput } from '../../types/seller';
 import { Product, ProductAvailability, ProductStatus } from '../../types/marketplace';
 import { CloudinaryMediaGuide } from '../../components/common/CloudinaryMediaGuide';
 import { MAX_PRODUCT_IMAGES, validateProductImageUrl } from '../../utils/imageUrlValidator';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "../../lib/supabaseRecords";
+import { db } from "../../lib/supabaseRecords";
 import { safeApiFetch } from '../../lib/apiClient';
 import {
   normalizeProductForFirestore,
