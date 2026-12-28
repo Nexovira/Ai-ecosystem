@@ -1036,7 +1036,10 @@ export class DigitalProductService {
 
   public async getProductReports(): Promise<DigitalProductReport[]> {
     await this.init();
-    return this.reportsCache;
+    const snapshot = await getDocs(collection(db, 'digitalProductReports'));
+    return snapshot.docs
+      .map((entry) => entry.data() as DigitalProductReport)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   }
 }
 
