@@ -25,13 +25,13 @@ export const VerifyEmailPage: React.FC = () => {
       const emailInQuery = params.get('email');
       if (emailInQuery) setParamEmail(emailInQuery);
 
-      const oobCode = params.get('oobCode');
-      const mode = params.get('mode');
+      const tokenHash = params.get('token_hash');
+      const mode = params.get('type');
 
-      // If user arrived from clicking verification link in their email
-      if (oobCode && (mode === 'verifyEmail' || !mode)) {
+      // Supabase email links carry a token_hash and a verification type.
+      if (tokenHash && (mode === 'signup' || mode === 'invite' || mode === 'email')) {
         setVerifyingCode(true);
-        verifyEmailWithActionCode(oobCode).then((res) => {
+        verifyEmailWithActionCode(tokenHash).then((res) => {
           setVerifyingCode(false);
           if (res.success) {
             setFeedback({
@@ -156,7 +156,7 @@ export const VerifyEmailPage: React.FC = () => {
               <div className="text-center py-8 space-y-3">
                 <RefreshCw className="w-8 h-8 animate-spin mx-auto text-[#0169FA]" />
                 <p className="text-sm font-semibold text-[#14283F]">Verifying your email token...</p>
-                <p className="text-xs text-[#6B7280]">Please wait while we confirm your credentials with Firebase Authentication.</p>
+                <p className="text-xs text-[#6B7280]">Please wait while we confirm your credentials with Supabase Auth.</p>
               </div>
             ) : isAlreadyVerified ? (
               <div className="text-center py-4 space-y-4">
