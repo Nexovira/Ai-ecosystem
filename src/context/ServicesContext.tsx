@@ -647,47 +647,23 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const isManagement = ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '');
         const isExpert = profile?.role === 'EXPERT';
         const senderRole = isManagement ? 'MANAGEMENT' : isExpert ? 'EXPERT' : 'CUSTOMER';
-
-        const res = await safeApiFetch(`/api/services/projects/${requestId}/updates`, {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            message,
-            attachments,
-            senderId: user.uid,
-            senderName: profile?.fullName || user.displayName || 'Member',
-            senderRole,
-          }),
-        });
-
-        const resAny = res as any;
-        const resData = res.data as any;
-        const updObj = resData?.update || resAny?.update;
-        if (res.success && updObj) {
-          return { success: true, update: updObj };
-        }
-
-        // Direct Supabase fallback
-        if (db) {
-          try {
-            const updateId = `upd-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-            const fallbackUpdate: ProjectUpdate = {
-              updateId,
-              requestId,
+        const res = await safeApiFetch<{ success: boolean; update?: ProjectUpdate; error?: string }>(
+          `/api/services/projects/${requestId}/updates`,
+          {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              message,
+              attachments,
               senderId: user.uid,
               senderName: profile?.fullName || user.displayName || 'Member',
               senderRole,
-              message,
-              createdAt: new Date().toISOString(),
-            };
-            await setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeSupabaseData(fallbackUpdate));
-            return { success: true, update: fallbackUpdate };
-          } catch (dbErr) {
-            console.warn('Direct Supabase post update fallback notice:', dbErr);
+            }),
           }
-        }
-
-        return { success: false, error: res.error || resAny?.message || 'Failed to post update' };
+        );
+        const update = res.data?.update;
+        if (res.success && res.data?.success && update) return { success: true, update };
+        return { success: false, error: res.data?.error || res.error || 'Failed to post update' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
