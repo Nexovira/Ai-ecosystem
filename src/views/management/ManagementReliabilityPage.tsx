@@ -844,7 +844,7 @@ export const ManagementReliabilityPage: React.FC = () => {
                 Continuous Replication, Snapshots & Disaster Recovery Audit
               </h3>
               <p className="text-xs text-[#CCD2D9]/70 mt-1">
-                Authoritative compliance verification of automated Firestore snapshots, ledger logs, and secret rotations.
+                Authoritative compliance verification of automated Supabase snapshots, ledger logs, and secret rotations.
               </p>
             </div>
 
