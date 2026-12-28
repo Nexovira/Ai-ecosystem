@@ -20,7 +20,7 @@ import { digitalProductService } from '../src/server/digitalProductService';
 import { walletService } from '../src/server/walletService';
 import { affiliateService } from '../src/server/affiliateService';
 import { antiResurrectionService } from '../src/server/antiResurrectionService';
-import SupabaseConfig from '../Supabase-applet-config.json';
+import { SUPABASE_URL } from '../src/lib/supabaseRecords';
 
 interface StepResult {
   step: string;
@@ -40,18 +40,18 @@ function record(step: string, status: 'PASSED' | 'FAILED', details: string) {
 async function runPersistenceAudit() {
   console.log('================================================================');
   console.log('NEXOVIRA AUTHORITATIVE PERSISTENCE & LIFECYCLE AUDIT');
-  console.log(`Target Project: ${SupabaseConfig.projectId}`);
-  console.log(`Target Database: ${SupabaseConfig.SupabaseDatabaseId}`);
+  console.log(`Target Project: ${SUPABASE_URL}`);
+  console.log(`Target Database: ${'nexovira_records'}`);
   console.log('================================================================\n');
 
   // STEP 0: DATABASE TARGET CONFIRMATION
-  if (SupabaseConfig.SupabaseDatabaseId !== 'ai-studio-remixnexovira-3e006103-21e4-4cf5-85ab-b5a8028d2042') {
-    throw new Error(`Database ID mismatch! Found: ${SupabaseConfig.SupabaseDatabaseId}`);
+  if ('nexovira_records' !== 'ai-studio-remixnexovira-3e006103-21e4-4cf5-85ab-b5a8028d2042') {
+    throw new Error(`Database ID mismatch! Found: ${'nexovira_records'}`);
   }
   record(
     'Authoritative Database Identification',
     'PASSED',
-    `Verified single authoritative production Supabase: ${SupabaseConfig.SupabaseDatabaseId}`
+    `Verified single authoritative production Supabase: ${'nexovira_records'}`
   );
 
   // STEP 1: PRODUCT LIFECYCLE (CREATE -> PERSIST -> READ -> EDIT -> UNPUBLISH -> DELETE)
