@@ -52,7 +52,7 @@ export const AcademySection: React.FC = () => {
               >
                 {/* Course Header Surface (No External Stock Photo) */}
                 <div
-                  onClick={() => navigate(`/academy/course/${course.slug}`)}
+                  onClick={() => navigate(`/academy/courses/${course.slug}`)}
                   className="relative h-32 bg-[#011B33] border-b border-[#0682F4]/20 p-5 flex flex-col justify-between cursor-pointer group-hover:bg-[#01213D] transition-colors"
                 >
                   <div className="flex items-center justify-between">
@@ -76,7 +76,7 @@ export const AcademySection: React.FC = () => {
                 <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
                   <div className="space-y-2">
                     <h3
-                      onClick={() => navigate(`/academy/course/${course.slug}`)}
+                      onClick={() => navigate(`/academy/courses/${course.slug}`)}
                       className="font-display font-bold text-base text-[#14283F] group-hover:text-[#0169FA] transition-colors line-clamp-2 cursor-pointer leading-snug"
                     >
                       {course.title}
@@ -108,7 +108,7 @@ export const AcademySection: React.FC = () => {
                     variant="secondary"
                     size="sm"
                     fullWidth
-                    onClick={() => navigate(`/academy/course/${course.slug}`)}
+                    onClick={() => navigate(`/academy/courses/${course.slug}`)}
                     className="text-xs group-hover:bg-[#0169FA] group-hover:text-white group-hover:border-[#0169FA] transition-all"
                   >
                     <BookOpen className="w-3.5 h-3.5" />

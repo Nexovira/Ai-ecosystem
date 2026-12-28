@@ -611,6 +611,8 @@ class AffiliateService {
       destinationPath = `/marketplace/product/${offer.targetSlug}`;
     } else if (offer.offerType === 'ACADEMY_COURSE') {
       destinationPath = `/academy/courses/${offer.targetSlug}`;
+    } else if (offer.offerType === 'DIGITAL_PRODUCT') {
+      destinationPath = `/digital-products/${offer.targetSlug}`;
     }
 
     const shareableUrl = `${originUrl}/r/${affiliate.affiliateCode}/${offer.targetSlug}?offer=${offer.offerId}`;
@@ -646,18 +648,26 @@ class AffiliateService {
     const referralId = `ref-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     let targetPath = '/marketplace';
 
-    // Determine target route
-    if (params.destinationSlug) {
-      // Check if matches an active offer targetSlug
-      for (const off of this.offers.values()) {
-        if (off.targetSlug === params.destinationSlug) {
-          if (off.offerType === 'ACADEMY_COURSE') {
-            targetPath = `/academy/courses/${off.targetSlug}`;
-          } else {
-            targetPath = `/marketplace/product/${off.targetSlug}`;
-          }
-          break;
-        }
+    // Resolve the destination from the active offer record, including digital products.
+    // Prefer offerId so similarly named targets cannot be routed to the wrong hub.
+    const requestedOffer = params.offerId ? this.getOfferById(params.offerId) : undefined;
+    const matchedOffer =
+      requestedOffer && requestedOffer.status === 'ACTIVE' && requestedOffer.commissionEnabled
+        ? requestedOffer
+        : Array.from(this.offers.values()).find(
+            (off) =>
+              off.status === 'ACTIVE' &&
+              off.commissionEnabled &&
+              off.targetSlug === params.destinationSlug
+          );
+
+    if (matchedOffer) {
+      if (matchedOffer.offerType === 'ACADEMY_COURSE') {
+        targetPath = `/academy/courses/${matchedOffer.targetSlug}`;
+      } else if (matchedOffer.offerType === 'DIGITAL_PRODUCT') {
+        targetPath = `/digital-products/${matchedOffer.targetSlug}`;
+      } else if (matchedOffer.offerType === 'MARKETPLACE_PRODUCT') {
+        targetPath = `/marketplace/product/${matchedOffer.targetSlug}`;
       }
     }
 

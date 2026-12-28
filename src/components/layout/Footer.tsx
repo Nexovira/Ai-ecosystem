@@ -23,11 +23,11 @@ export const Footer: React.FC = () => {
   const opportunityLinks: { label: string; path: RoutePath }[] = [
     { label: 'Affiliate Program', path: '/affiliate' },
     { label: 'Join as an Expert', path: '/services/apply-expert' },
-    { label: 'Academy Scholarships', path: '/academy/scholarships' },
+    { label: 'Academy Scholarships', path: '/academy' },
   ];
 
   const supportLinks: { label: string; path: RoutePath }[] = [
-    { label: 'Help & FAQs', path: '/about' },
+    { label: 'Contact Support', path: '/contact' },
     { label: 'Terms of Service', path: '/terms' },
     { label: 'Privacy Policy', path: '/privacy' },
   ];

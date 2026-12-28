@@ -72,7 +72,7 @@ export const Header: React.FC = () => {
 
           {/* Zone 2: Clean Navigation Links (Desktop) */}
           <nav
-            className="hidden lg:flex items-center gap-6 xl:gap-8 text-sm font-medium"
+            className="hidden 2xl:flex items-center gap-4 text-sm font-medium"
             aria-label="Main Navigation"
           >
             {primaryNavLinks.map((link) => {
@@ -132,12 +132,12 @@ export const Header: React.FC = () => {
           </nav>
 
           {/* Desktop Global Search Bar */}
-          <div className="hidden xl:flex items-center">
-            <GlobalSearchBar variant="header" className="w-52" />
+          <div className="hidden 2xl:flex items-center">
+            <GlobalSearchBar variant="header" className="w-44" />
           </div>
 
           {/* Zone 3: Primary Actions (Desktop) */}
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden 2xl:flex items-center gap-2">
             {user ? (
               // Authenticated User Controls
               <div className="flex items-center gap-2.5">
@@ -156,7 +156,7 @@ export const Header: React.FC = () => {
                 {/* Operations Desk for management */}
                 {isAdmin && (
                   <button
-                    onClick={() => handleNav('/management/hub' as RoutePath)}
+                    onClick={() => handleNav('/management')}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8EDF2] bg-white text-xs font-medium text-[#14283F] hover:border-[#0169FA] hover:text-[#0169FA] transition-all cursor-pointer shadow-xs"
                     title="Management Hub"
                   >
@@ -226,7 +226,7 @@ export const Header: React.FC = () => {
           </div>
 
           {/* Mobile Menu Trigger & Quick Actions */}
-          <div className="flex lg:hidden items-center gap-2">
+          <div className="flex 2xl:hidden items-center gap-2">
             {!user ? (
               <Button
                 variant="primary"
@@ -277,7 +277,7 @@ export const Header: React.FC = () => {
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-[#E8EDF2] bg-white px-5 py-6 shadow-xl animate-in slide-in-from-top-2 duration-200 space-y-4">
+        <div className="2xl:hidden border-b border-[#E8EDF2] bg-white px-5 py-6 shadow-xl animate-in slide-in-from-top-2 duration-200 space-y-4">
           {/* Global Search in Mobile Drawer */}
           <div>
             <GlobalSearchBar
@@ -330,6 +330,17 @@ export const Header: React.FC = () => {
             <div className="pt-4 mt-2 border-t border-[#E8EDF2] flex flex-col gap-2.5">
               {user ? (
                 <>
+                  {isAdmin && (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      fullWidth
+                      onClick={() => handleNav('/management')}
+                    >
+                      <Shield className="w-4 h-4 text-[#0169FA]" />
+                      <span>Admin Hub</span>
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     size="md"
