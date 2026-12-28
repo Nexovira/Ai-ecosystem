@@ -572,33 +572,23 @@ export class DigitalProductService {
     permanent = false
   ): Promise<{ success: boolean; mode: 'PERMANENT' | 'ARCHIVED'; reason?: string }> {
     await this.init();
+    if (!isAdmin) throw new Error('Only Nexovira administrators can remove digital products.');
 
     let product = this.productsCache.get(productId);
-    if (!product && db) {
-      try {
-        const snap = await getDoc(doc(db, 'digitalProducts', productId));
-        if (snap.exists()) {
-          product = snap.data() as DigitalProduct;
-          if (!product.productId) product.productId = snap.id;
-          this.productsCache.set(product.productId, product);
-        }
-      } catch (err) {
-        console.warn('Direct Supabase fetch for digital product check:', err);
+    if (!product) {
+      const snap = await getDoc(doc(db, 'digitalProducts', productId));
+      if (snap.exists()) {
+        product = snap.data() as DigitalProduct;
+        if (!product.productId) product.productId = snap.id;
       }
     }
-
     if (!product) {
       return { success: true, mode: 'PERMANENT', reason: 'Digital product already removed or not found.' };
     }
 
-    if (!isAdmin && product.creatorId !== creatorId && product.creatorId !== `seller-${creatorId}`) {
-      throw new Error('Forbidden: You do not own this digital product.');
-    }
-
-    const hasEntitlements = Array.from(this.entitlementsCache.values()).some((e) => e.productId === productId);
-
-    if (permanent && isAdmin && !hasEntitlements) {
-      // Safe permanent deletion: 0 customer entitlements exist
+    const hasEntitlements = Array.from(this.entitlementsCache.values()).some((entitlement) => entitlement.productId === productId);
+    if (permanent && !hasEntitlements) {
+      await deleteDoc(doc(db, 'digitalProducts', productId));
       this.productsCache.delete(productId);
       await antiResurrectionService.recordTombstone(
         'digital_product',
@@ -606,75 +596,28 @@ export class DigitalProductService {
         creatorId,
         'DELETED',
         'Digital product permanently removed by administrator'
-      ).catch(() => null);
-      if (db) {
-        await deleteDoc(doc(db, 'digitalProducts', productId)).catch(() => null);
-      }
+      );
       return { success: true, mode: 'PERMANENT' };
     }
 
-    // Safe archival policy: Entitlements exist or archival requested
     const now = new Date().toISOString();
-    product.status = 'ARCHIVED';
-    product.visibility = 'PRIVATE';
-    product.updatedAt = now;
-
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'digitalProducts', productId), {
-          status: 'ARCHIVED',
-          visibility: 'PRIVATE',
-          updatedAt: now,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
+    const archived: DigitalProduct = {
+      ...product,
+      status: 'ARCHIVED',
+      visibility: 'PRIVATE',
+      updatedAt: now,
+    };
+    await updateDoc(doc(db, 'digitalProducts', productId), {
+      status: 'ARCHIVED',
+      visibility: 'PRIVATE',
+      updatedAt: now,
+    });
+    this.productsCache.set(productId, archived);
 
     const reason = hasEntitlements
       ? 'Publication archived safely to preserve customer purchase and download entitlements.'
       : 'Publication archived and withdrawn from marketplace.';
-
     return { success: true, mode: 'ARCHIVED', reason };
-  }
-
-  // ==========================================
-  // MANAGEMENT MODERATION DESK
-  // ==========================================
-
-  public async getAllProductsForManagement(filters: {
-    status?: string;
-    search?: string;
-    category?: string;
-  } = {}): Promise<{ products: DigitalProduct[]; total: number }> {
-    await this.init();
-
-    let list = Array.from(this.productsCache.values());
-
-    if (filters.status && filters.status !== 'ALL') {
-      list = list.filter((p) => p.status === filters.status);
-    }
-
-    if (filters.category && filters.category !== 'ALL') {
-      list = list.filter((p) => p.categorySlug === filters.category || p.category === filters.category);
-    }
-
-    if (filters.search && filters.search.trim()) {
-      const q = filters.search.toLowerCase().trim();
-      list = list.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.creatorName.toLowerCase().includes(q) ||
-          p.productId.toLowerCase().includes(q)
-      );
-    }
-
-    list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    return {
-      products: list,
-      total: list.length,
-    };
   }
 
   public async moderateProduct(
