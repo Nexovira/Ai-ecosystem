@@ -199,9 +199,8 @@ export class CommerceService {
     originUrl: string;
     referralCode?: string;
   }): Promise<CheckoutInitializeResponse> {
-    const { calculation, errors } = await this.validateAndCalculate(params.items);
-
-    if (errors.length > 0) {
+    if (process.env.NODE_ENV === 'production' &&
+        (!process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET_KEY.includes('placeholder'))) {
       return {
         success: false,
         orderId: '',
@@ -212,11 +211,12 @@ export class CommerceService {
         currency: 'NGN',
         provider: 'PAYSTACK',
         environment: 'test',
-        error: errors.join('. '),
+        error: 'Payments are disabled until PAYSTACK_SECRET_KEY is configured in the server environment.',
       };
     }
 
-    if (calculation.items.length === 0) {
+    const { calculation, errors } = await this.validateAndCalculate(params.items);
+    if (errors.length > 0 || calculation.items.length === 0) {
       return {
         success: false,
         orderId: '',
@@ -227,7 +227,7 @@ export class CommerceService {
         currency: 'NGN',
         provider: 'PAYSTACK',
         environment: 'test',
-        error: 'No valid items found in order.',
+        error: errors.join('. ') || 'No valid items found in order.',
       };
     }
 
@@ -239,24 +239,21 @@ export class CommerceService {
     const paymentReference = `NEXO-TXN-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
     const paymentId = `pay_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-    const sellerIds = Array.from(new Set(calculation.items.map((i) => i.sellerId)));
-
-    // Generate Order Items with immutable historical price snapshots
-    const orderItems: OrderItem[] = calculation.items.map((it, idx) => ({
-      orderItemId: `${orderId}-item-${idx + 1}`,
+    const orderItems: OrderItem[] = calculation.items.map((item, index) => ({
+      orderItemId: `${orderId}-item-${index + 1}`,
       orderId,
       customerId: params.userId,
-      productId: it.productId,
-      sellerId: it.sellerId,
-      productNameSnapshot: it.name,
-      skuSnapshot: it.sku,
-      imageSnapshot: it.image,
-      unitPrice: it.unitPrice,
-      quantity: it.quantity,
-      currency: it.currency,
-      variantId: it.variantId,
-      variantSnapshot: it.variantName,
-      itemTotal: it.itemTotal,
+      productId: item.productId,
+      sellerId: item.sellerId,
+      productNameSnapshot: item.name,
+      skuSnapshot: item.sku,
+      imageSnapshot: item.image,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      currency: item.currency,
+      variantId: item.variantId,
+      variantSnapshot: item.variantName,
+      itemTotal: item.itemTotal,
       createdAt: now,
     }));
 
@@ -277,13 +274,13 @@ export class CommerceService {
       paymentProvider: 'PAYSTACK',
       deliveryInfo: params.deliveryInfo,
       items: orderItems,
-      sellerIds,
+      sellerIds: [],
       referralCode: params.referralCode,
       createdAt: now,
       updatedAt: now,
     };
 
-    const isLiveKey = Boolean(process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY.startsWith('sk_live_'));
+    const isLiveKey = Boolean(process.env.PAYSTACK_SECRET_KEY?.startsWith('sk_live_'));
     const paymentRecord: PaymentRecord = {
       paymentId,
       orderId,
@@ -298,25 +295,53 @@ export class CommerceService {
       updatedAt: now,
     };
 
-    // Store in memory cache
+    // Persist the complete order before opening the payment gateway. Never treat memory as durable storage.
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'orders', orderId), sanitizeSupabaseData(newOrder));
+    batch.set(doc(db, 'payments', paymentId), sanitizeSupabaseData(paymentRecord));
+    for (const item of orderItems) {
+      batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeSupabaseData(item));
+    }
+    await batch.commit();
+
     this.ordersCache.unshift(newOrder);
     this.paymentsCache.unshift(paymentRecord);
     this.orderItemsCache.push(...orderItems);
 
-    // Sync to Supabase persistently
-    try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'orders', orderId), sanitizeSupabaseData(newOrder));
-      batch.set(doc(db, 'payments', paymentId), sanitizeSupabaseData(paymentRecord));
-      for (const item of orderItems) {
-        batch.set(doc(db, 'orderItems', item.orderItemId), sanitizeSupabaseData(item));
-      }
-      await batch.commit();
-    } catch (dbErr) {
-      console.warn('Orders Supabase sync fallback to authoritative server memory:', dbErr);
+    const callbackUrl = `${params.originUrl}/checkout/verify`;
+    const gatewayResult = await paymentGateway.initializePayment('PAYSTACK', {
+      amount: calculation.total,
+      currency: calculation.currency,
+      email: params.customerEmail,
+      reference: paymentReference,
+      callbackUrl,
+      metadata: { orderId, orderReference, userId: params.userId },
+    });
+
+    if (!gatewayResult.success || !gatewayResult.authorizationUrl) {
+      const failedAt = new Date().toISOString();
+      const failedBatch = writeBatch(db);
+      failedBatch.update(doc(db, 'payments', paymentId), {
+        status: 'FAILED',
+        gatewayResponse: gatewayResult.message || 'Payment gateway initialization failed.',
+        updatedAt: failedAt,
+      });
+      failedBatch.update(doc(db, 'orders', orderId), { paymentStatus: 'FAILED', updatedAt: failedAt });
+      await failedBatch.commit();
+      return {
+        success: false,
+        orderId,
+        orderReference,
+        paymentReference,
+        paymentId,
+        amount: calculation.total,
+        currency: calculation.currency,
+        provider: 'PAYSTACK',
+        environment: gatewayResult.isTestMode ? 'test' : 'live',
+        error: gatewayResult.message || 'Payment gateway initialization failed.',
+      };
     }
 
-    // Dispatch real in-app order creation notification for buyer
     notificationService.dispatch({
       recipientUserId: params.userId,
       type: 'ORDER_CREATED',
@@ -329,37 +354,6 @@ export class CommerceService {
       priority: 'NORMAL',
       idempotencyKey: `order_created_${orderId}`,
     }).catch(() => {});
-
-    // Dispatch notification to each merchant
-    for (const sellerId of sellerIds) {
-      notificationService.dispatch({
-        recipientUserId: sellerId,
-        type: 'NEW_ORDER',
-        category: 'MARKETPLACE',
-        title: `New Customer Order: ${newOrder.orderReference}`,
-        message: `A new customer order including items from your merchant inventory has been initiated.`,
-        relatedEntityType: 'ORDER',
-        relatedEntityId: orderId,
-        actionUrl: '/management/orders',
-        priority: 'NORMAL',
-        idempotencyKey: `seller_order_init_${orderId}_${sellerId}`,
-      }).catch(() => {});
-    }
-
-    // Call payment provider to initialize payment session
-    const callbackUrl = `${params.originUrl}/checkout/verify`;
-    const gatewayResult = await paymentGateway.initializePayment('PAYSTACK', {
-      amount: calculation.total,
-      currency: calculation.currency,
-      email: params.customerEmail,
-      reference: paymentReference,
-      callbackUrl,
-      metadata: {
-        orderId,
-        orderReference,
-        userId: params.userId,
-      },
-    });
 
     return {
       success: true,
@@ -375,10 +369,6 @@ export class CommerceService {
     };
   }
 
-  /**
-   * Verifies a payment reference directly with the payment provider,
-   * performs idempotent confirmation, updates the order, and deducts inventory.
-   */
   async verifyPaymentAndFulfill(
     reference: string,
     orderId?: string,
