@@ -232,7 +232,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
         console.warn('Backend affiliate status API notice:', apiErr);
       }
 
-      // Authoritative direct Firestore fallback across all production domains
+      // Authoritative direct Supabase fallback across all production domains
       if (!statusLoaded && db) {
         try {
           // Check for approved affiliate profile
@@ -257,7 +257,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
             }
           }
         } catch (fsErr) {
-          console.warn('Direct Firestore status query notice:', fsErr);
+          console.warn('Direct Supabase status query notice:', fsErr);
         }
       }
     } catch (err: unknown) {
@@ -276,7 +276,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
       if (parsed.success && parsed.data?.offers) {
         setOffers(parsed.data.offers);
       } else if (db) {
-        // Fallback to Firestore offers
+        // Fallback to Supabase offers
         const snap = await getDocs(collection(db, 'affiliateOffers')).catch(() => null);
         if (snap && !snap.empty) {
           const list = snap.docs.map((d) => d.data() as EligibleOffer);
@@ -303,7 +303,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
     }
   }, [affiliateStatus, user, fetchStatus]);
 
-  // 4. Submit application with guaranteed Firestore persistence and safe JSON error handling
+  // 4. Submit application with guaranteed Supabase persistence and safe JSON error handling
   const applyForProgram = async (data: {
     fullName: string;
     email: string;
@@ -369,10 +369,10 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
           submissionError = parsed.error || 'Backend application submission failed';
         }
       } catch (networkErr: unknown) {
-        console.warn('Affiliate apply API request error, proceeding to direct Firestore storage:', networkErr);
+        console.warn('Affiliate apply API request error, proceeding to direct Supabase storage:', networkErr);
       }
 
-      // Authoritative direct Firestore fallback: Save application directly if backend is unavailable/errored
+      // Authoritative direct Supabase fallback: Save application directly if backend is unavailable/errored
       if (!submittedSuccessfully && db) {
         try {
           await setDoc(doc(db, 'affiliateApplications', applicationId), applicationRecord);
@@ -380,7 +380,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
           setApplication(applicationRecord);
           return { success: true };
         } catch (fsErr: unknown) {
-          console.error('Firestore application save error:', fsErr);
+          console.error('Supabase application save error:', fsErr);
           const errText = fsErr instanceof Error ? fsErr.message : 'Database write failed';
           setError(submissionError || errText);
           return { success: false, error: submissionError || errText };
