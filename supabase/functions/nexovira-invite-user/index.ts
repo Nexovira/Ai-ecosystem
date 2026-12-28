@@ -47,7 +47,7 @@ Deno.serve(async (req: Request) => {
   const { data: invite, error: saveError } = await admin.from("nexovira_role_invites").insert({ email, role, invited_by: authData.user.id }).select("id").single();
   if (saveError) return reply(saveError.code === "23505" ? 409 : 500, { error: saveError.code === "23505" ? "There is already a pending invitation for this email." : "Could not prepare the invitation." }, origin);
 
-  const { data: sent, error: sendError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: "https://nexovira.name.ng/", data: { invited_to_join: "Nexovira" } });
+  const { data: sent, error: sendError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: "https://nexovira.name.ng/verify-email", data: { invited_to_join: "Nexovira" } });
   if (sendError || !sent.user) {
     await admin.from("nexovira_role_invites").delete().eq("id", invite.id);
     return reply(400, { error: sendError?.message ?? "Supabase did not return an invited user." }, origin);
