@@ -153,19 +153,30 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
       const refParam = urlParams.get('ref');
       if (refParam) {
         const cleanRef = refParam.trim().toUpperCase();
+        const alreadyTracked = urlParams.get('refTracked') === '1';
         setReferralCode(cleanRef);
         sessionStorage.setItem('nexovira_aff_ref', cleanRef);
         document.cookie = `nexovira_aff_ref=${cleanRef}; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax`;
 
-        // Ping track-click
-        fetch('/api/affiliates/track-click', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            affiliateCode: cleanRef,
-            destinationSlug: window.location.pathname.replace(/^\//, ''),
-          }),
-        }).catch(() => {});
+        // ReferralRedirect records clicks before resolving offer destinations.
+        // Direct ?ref= links still need one tracking request here.
+        if (!alreadyTracked) {
+          fetch('/api/affiliates/track-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              affiliateCode: cleanRef,
+              destinationSlug: window.location.pathname.replace(/^\\//, ''),
+            }),
+          }).catch(() => {});
+        }
+
+        // Persist attribution in cookie/session storage and remove tracking parameters from the address bar.
+        urlParams.delete('ref');
+        urlParams.delete('refTracked');
+        const cleanQuery = urlParams.toString();
+        const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash;
+        window.history.replaceState({}, '', cleanUrl);
       } else {
         const stored = sessionStorage.getItem('nexovira_aff_ref');
         if (stored) {
