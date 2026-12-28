@@ -45,21 +45,12 @@ export class CommerceService {
    * Enforces Anti-Resurrection: Deleted or tombstoned items will NEVER be returned or fallback to memory.
    */
   async getProductById(productId: string): Promise<Product | null> {
-    if (antiResurrectionService.isTombstoned('product', productId) || this.deletedProductIds.has(productId)) {
-      return null;
-    }
-    try {
-      const pDoc = await getDoc(doc(db, 'products', productId)).catch(() => null);
-      if (pDoc && pDoc.exists()) {
-        const prod = pDoc.data() as Product;
-        if (prod && !antiResurrectionService.isTombstoned('product', prod.productId)) {
-          return prod;
-        }
-      }
-    } catch {
-      // Safe error handling
-    }
-    return null;
+    if (antiResurrectionService.isTombstoned('product', productId) || this.deletedProductIds.has(productId)) return null;
+    const snapshot = await getDoc(doc(db, 'products', productId));
+    if (!snapshot.exists()) return null;
+    const product = snapshot.data() as Product;
+    if (!product.productId) product.productId = snapshot.id;
+    return antiResurrectionService.isTombstoned('product', product.productId) ? null : product;
   }
 
   /**
@@ -821,24 +812,10 @@ export class CommerceService {
    * Retrieves all orders across the ecosystem for authorized management.
    */
   async getAllOrdersForManagement(): Promise<Order[]> {
-    const memoryOrders = [...this.ordersCache];
-    try {
-      const snap = await getDocs(collection(db, 'orders')).catch(() => null);
-      if (snap && snap.docs) {
-        snap.forEach((d) => {
-          const o = d.data() as Order;
-          if (!memoryOrders.some((existing) => existing.orderId === o.orderId)) {
-            memoryOrders.push(o);
-          }
-        });
-      }
-    } catch {
-      // Graceful fallback to server-authoritative in-memory ledger
-    }
-
-    return memoryOrders.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    const snapshot = await getDocs(collection(db, 'orders'));
+    return snapshot.docs
+      .map((entry) => entry.data() as Order)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   }
 
   /**
@@ -929,26 +906,16 @@ export class CommerceService {
    * Authoritative Supabase single source of truth.
    */
   async getAllProductsForManagement(): Promise<Product[]> {
-    const list: Product[] = [];
-
-    try {
-      const snap = await getDocs(collection(db, 'products')).catch(() => null);
-      if (snap && snap.docs && snap.docs.length > 0) {
-        snap.forEach((d) => {
-          const p = d.data() as Product;
-          if (
-            !antiResurrectionService.isTombstoned('product', p.productId) &&
-            !this.deletedProductIds.has(p.productId)
-          ) {
-            list.push(p);
-          }
-        });
-      }
-    } catch {
-      // Safe catch
-    }
-
-    return list;
+    const snapshot = await getDocs(collection(db, 'products'));
+    return snapshot.docs
+      .map((entry) => {
+        const product = entry.data() as Product;
+        return { ...product, productId: product.productId || entry.id };
+      })
+      .filter((product) =>
+        !antiResurrectionService.isTombstoned('product', product.productId) &&
+        !this.deletedProductIds.has(product.productId)
+      );
   }
 
   /**
@@ -960,55 +927,51 @@ export class CommerceService {
     productId: string,
     actorId: string
   ): Promise<{ success: boolean; mode: 'DELETED' | 'ARCHIVED'; message: string }> {
+    const product = await this.getProductById(productId);
+    if (!product) throw new Error('Product not found.');
     const orders = await this.getAllOrdersForManagement();
-    const isReferencedInOrders = orders.some((o) =>
-      o.items && o.items.some((item) => item.productId === productId)
+    const isReferencedInOrders = orders.some((order) =>
+      order.items?.some((item) => item.productId === productId)
     );
+    const now = new Date().toISOString();
 
-    this.deletedProductIds.add(productId);
+    if (isReferencedInOrders) {
+      await updateDoc(doc(db, 'products', productId), {
+        productStatus: 'ARCHIVED',
+        availabilityStatus: 'UNAVAILABLE',
+        isApproved: false,
+        updatedAt: now,
+        updatedBy: actorId,
+      });
+      await antiResurrectionService.recordTombstone(
+        'product',
+        productId,
+        actorId,
+        'ARCHIVED',
+        'Archived due to historical orders'
+      );
+      this.deletedProductIds.add(productId);
+      return {
+        success: true,
+        mode: 'ARCHIVED',
+        message: 'Product has recorded customer orders. Safely archived and hidden from the public storefront.',
+      };
+    }
 
-    // Persist permanent anti-resurrection tombstone
+    await deleteDoc(doc(db, 'products', productId));
     await antiResurrectionService.recordTombstone(
       'product',
       productId,
       actorId,
-      isReferencedInOrders ? 'ARCHIVED' : 'DELETED',
-      isReferencedInOrders ? 'Archived due to historical orders' : 'Permanently removed by administrator'
+      'DELETED',
+      'Permanently removed by administrator'
     );
-
-    if (isReferencedInOrders) {
-      // Soft-archive to preserve past orders and customer receipts
-      try {
-        await updateDoc(doc(db, 'products', productId), {
-          productStatus: 'ARCHIVED',
-          availabilityStatus: 'UNAVAILABLE',
-          isApproved: false,
-          updatedAt: new Date().toISOString(),
-          updatedBy: actorId,
-        }).catch(() => null);
-      } catch (err) {
-        console.warn('Supabase product archival notice:', err);
-      }
-
-      return {
-        success: true,
-        mode: 'ARCHIVED',
-        message: 'Product has recorded customer orders. Safely archived and hidden from public storefront and catalog.',
-      };
-    } else {
-      // Permanent removal from Supabase
-      try {
-        await deleteDoc(doc(db, 'products', productId)).catch(() => null);
-      } catch (err) {
-        console.warn('Supabase product delete notice:', err);
-      }
-
-      return {
-        success: true,
-        mode: 'DELETED',
-        message: 'Product permanently removed from the catalog.',
-      };
-    }
+    this.deletedProductIds.add(productId);
+    return {
+      success: true,
+      mode: 'DELETED',
+      message: 'Product permanently removed from the catalog.',
+    };
   }
 
   /**
@@ -1032,13 +995,10 @@ export class CommerceService {
       updatedAt: new Date().toISOString(),
     };
 
-    try {
-      const sanitized = sanitizeSupabaseData(updated);
-      await setDoc(doc(db, 'products', productId), sanitized, { merge: true }).catch(() => null);
-    } catch {
-      // Memory state updated authoritatively
+    if (productStatus === 'PUBLISHED' && !isApproved) {
+      throw new Error('A product must be approved before it can be published.');
     }
-
+    await setDoc(doc(db, 'products', productId), sanitizeSupabaseData(updated), { merge: true });
     return updated;
   }
 
@@ -1047,56 +1007,68 @@ export class CommerceService {
    * Persists immediately to Supabase and updates in-memory cache.
    */
   async saveProductByManagement(data: Partial<Product>, actorId: string): Promise<Product> {
-    if (!data.name || !data.name.trim()) {
-      throw new Error('Product name is required.');
-    }
-    if (!data.sku || !data.sku.trim()) {
-      throw new Error('Product SKU is required.');
-    }
+    const name = data.name?.trim() || '';
+    const sku = data.sku?.trim().toUpperCase() || '';
+    if (!name) throw new Error('Product name is required.');
+    if (!sku) throw new Error('Product SKU is required.');
 
     const now = new Date().toISOString();
     const productId = data.productId || `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-
     const existing = await this.getProductById(productId);
+    const category = data.category?.trim() || existing?.category || '';
+    if (!category) throw new Error('Select a product category before saving.');
+
+    const price = data.price !== undefined ? Number(data.price) : Number(existing?.price);
+    if (!Number.isFinite(price) || price <= 0) throw new Error('Enter a valid product price greater than zero.');
+
+    const shortDescription = data.shortDescription?.trim() || existing?.shortDescription || '';
+    const fullDescription = data.fullDescription?.trim() || existing?.fullDescription || '';
+    if (!shortDescription) throw new Error('A short product description is required.');
+    if (!fullDescription) throw new Error('A full product description is required.');
+
+    const productImages = data.productImages && data.productImages.length > 0
+      ? data.productImages
+      : (existing?.productImages || []);
+    if (productImages.length === 0) throw new Error('Add at least one product image before saving.');
+
+    const stockQuantity = data.stockQuantity !== undefined
+      ? Math.max(0, Math.floor(Number(data.stockQuantity) || 0))
+      : (existing?.stockQuantity ?? 0);
+    const productStatus = data.productStatus || existing?.productStatus || 'DRAFT';
+    const isApproved = data.isApproved ?? existing?.isApproved ?? (productStatus === 'PUBLISHED');
+    if (productStatus === 'PUBLISHED' && !isApproved) {
+      throw new Error('Approve the product before publishing it.');
+    }
 
     const product: Product = {
       productId,
-      sellerId: data.sellerId || existing?.sellerId || 'seller-admin',
-      name: data.name.trim(),
-      slug,
-      category: data.category || existing?.category || 'Electronics',
-      subcategory: data.subcategory || existing?.subcategory,
-      brand: data.brand?.trim() || existing?.brand || 'Nexovira Direct',
-      sku: data.sku.trim().toUpperCase(),
-      price: Number(data.price) || existing?.price || 0,
+      sellerId: existing?.sellerId || actorId,
+      name,
+      slug: data.slug?.trim() || existing?.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+      category,
+      subcategory: data.subcategory?.trim() || existing?.subcategory,
+      brand: data.brand?.trim() || existing?.brand || '',
+      sku,
+      price,
       currency: data.currency || existing?.currency || 'NGN',
       discountPrice: data.discountPrice !== undefined ? Number(data.discountPrice) : existing?.discountPrice,
-      stockQuantity: data.stockQuantity !== undefined ? Number(data.stockQuantity) : (existing?.stockQuantity ?? 10),
-      availabilityStatus: data.availabilityStatus || existing?.availabilityStatus || 'IN_STOCK',
-      productStatus: data.productStatus || existing?.productStatus || 'PUBLISHED',
-      isApproved: data.isApproved !== undefined ? data.isApproved : (existing?.isApproved ?? true),
-      shortDescription: data.shortDescription?.trim() || existing?.shortDescription || data.name.trim(),
-      fullDescription: data.fullDescription?.trim() || existing?.fullDescription || data.name.trim(),
-      productImages: data.productImages && data.productImages.length > 0 ? data.productImages : (existing?.productImages || []),
+      stockQuantity,
+      availabilityStatus: data.availabilityStatus || existing?.availabilityStatus || (stockQuantity > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
+      productStatus,
+      isApproved,
+      shortDescription,
+      fullDescription,
+      productImages,
       specifications: data.specifications || existing?.specifications || [],
       variants: data.variants || existing?.variants || [],
       createdAt: existing?.createdAt || now,
       updatedAt: now,
-      publishedAt: data.productStatus === 'PUBLISHED' ? (existing?.publishedAt || now) : existing?.publishedAt,
+      publishedAt: productStatus === 'PUBLISHED' ? (existing?.publishedAt || now) : existing?.publishedAt,
     };
 
-    // Remove from deleted list if re-saved
+    await setDoc(doc(db, 'products', productId), sanitizeSupabaseData(product), { merge: true });
+    await antiResurrectionService.removeTombstone('product', productId);
     this.deletedProductIds.delete(productId);
-    await antiResurrectionService.removeTombstone('product', productId).catch(() => null);
-
-    try {
-      const sanitized = sanitizeSupabaseData(product);
-      await setDoc(doc(db, 'products', productId), sanitized, { merge: true });
-    } catch (err) {
-      console.warn('Supabase product write notice:', err);
-    }
-
     return product;
   }
 
@@ -1105,51 +1077,36 @@ export class CommerceService {
    * Single source of truth from Supabase with anti-resurrection tombstone filtering.
    */
   async getAllCategoriesForManagement(): Promise<Category[]> {
-    const list: Category[] = [];
-    try {
-      const snap = await getDocs(collection(db, 'categories')).catch(() => null);
-      if (snap && snap.docs) {
-        snap.forEach((d) => {
-          const c = d.data() as Category;
-          if (!antiResurrectionService.isTombstoned('category', c.categoryId)) {
-            list.push(c);
-          }
-        });
-      }
-    } catch {
-      // Graceful error handling
-    }
-    return list.sort((a, b) => (a.order || 0) - (b.order || 0));
+    const snapshot = await getDocs(collection(db, 'categories'));
+    return snapshot.docs
+      .map((entry) => {
+        const category = entry.data() as Category;
+        return { ...category, categoryId: category.categoryId || entry.id };
+      })
+      .filter((category) => !antiResurrectionService.isTombstoned('category', category.categoryId))
+      .sort((left, right) => (left.order || 0) - (right.order || 0));
   }
 
   /**
    * Create or update a marketplace category.
    */
   async saveCategoryByManagement(data: Partial<Category>): Promise<Category> {
-    const categoryId =
-      data.categoryId ||
-      (data.name ? data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : `cat-${Date.now()}`);
-    const name = data.name || 'Unnamed Category';
-    const slug = data.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const description = data.description || '';
-    const iconName = data.iconName || 'Package';
-    const order = typeof data.order === 'number' ? data.order : 10;
-
+    const name = data.name?.trim() || '';
+    if (!name) throw new Error('Category name is required.');
+    const categoryId = data.categoryId ||
+      name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = data.slug?.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const category: Category = {
       categoryId,
       name,
       slug,
-      description,
-      iconName,
-      order,
+      description: data.description?.trim() || '',
+      iconName: data.iconName || 'Package',
+      order: typeof data.order === 'number' ? data.order : 10,
     };
 
-    try {
-      await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
-    } catch (err) {
-      console.warn('Supabase category write notice:', err);
-    }
-
+    await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(category), { merge: true });
+    await antiResurrectionService.removeTombstone('category', categoryId);
     return category;
   }
 
@@ -1161,32 +1118,26 @@ export class CommerceService {
     categoryId: string
   ): Promise<{ success: boolean; inUseCount: number; message: string }> {
     const products = await this.getAllProductsForManagement();
-    const catDoc = await getDoc(doc(db, 'categories', categoryId)).catch(() => null);
-    const catData =
-      catDoc && catDoc.exists()
-        ? (catDoc.data() as Category)
-        : null;
+    const categorySnapshot = await getDoc(doc(db, 'categories', categoryId));
+    if (!categorySnapshot.exists()) throw new Error('Category not found.');
+    const category = categorySnapshot.data() as Category;
+    const slug = category.slug || categoryId;
+    const name = category.name || categoryId;
 
-    const slug = catData?.slug || categoryId;
-    const name = catData?.name || categoryId;
-
-    // Check if any product references this category by categoryId, slug, or name
-    const boundProducts = products.filter(
-      (p) =>
-        p.category === categoryId ||
-        p.category === slug ||
-        p.category?.toLowerCase() === name.toLowerCase()
+    const boundProducts = products.filter((product) =>
+      product.category === categoryId ||
+      product.category === slug ||
+      product.category?.toLowerCase() === name.toLowerCase()
     );
-
     if (boundProducts.length > 0) {
       return {
         success: false,
         inUseCount: boundProducts.length,
-        message: `Cannot delete category "${name}" because it is currently assigned to ${boundProducts.length} product(s) in the catalog. Please reassign or archive those products first.`,
+        message: `Cannot delete category "${name}" because it is assigned to ${boundProducts.length} product(s). Reassign or archive those products first.`,
       };
     }
 
-    // Persist permanent anti-resurrection tombstone
+    await deleteDoc(doc(db, 'categories', categoryId));
     await antiResurrectionService.recordTombstone(
       'category',
       categoryId,
@@ -1194,13 +1145,6 @@ export class CommerceService {
       'DELETED',
       `Category ${name} deleted by administrator`
     );
-
-    try {
-      await deleteDoc(doc(db, 'categories', categoryId)).catch(() => null);
-    } catch (err) {
-      console.warn('Supabase category delete notice:', err);
-    }
-
     return {
       success: true,
       inUseCount: 0,

@@ -15,8 +15,7 @@ import {
 } from '../types/services';
 import { safeApiFetch } from '../lib/apiClient';
 import { db } from "../lib/supabaseRecords";
-import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from "../lib/supabaseRecords";
-import { sanitizeSupabaseData } from '../utils/productNormalization';
+import { doc, getDoc, getDocs, collection, query, where } from "../lib/supabaseRecords";
 
 interface ServicesContextType {
   categories: ServiceCategory[];
@@ -365,19 +364,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { success: true };
         }
 
-        // Direct Supabase sync fallback
-        if (db) {
-          const expertId = `exp-${user.uid.slice(0, 10)}`;
-          const now = new Date().toISOString();
-          await setDoc(doc(db, 'experts', expertId), {
-            ...data,
-            userId: user.uid,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-          return { success: true };
-        }
-
-        return { success: false, error: res.error || 'Failed to update expert profile' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to update expert profile' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
@@ -398,96 +385,15 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             body: JSON.stringify({ ...data, userId: user.uid }),
           }
         );
-
-        if (res.data?.success) {
+        if (res.success && res.data?.success) {
           return {
             success: true,
             message: res.data.message || 'Your specialist application has been submitted and is pending review by management.',
           };
         }
-
-        // Direct authoritative Supabase fallback if API is unreachable (e.g. Vercel rewrite or proxy issue)
-        if (db) {
-          const now = new Date().toISOString();
-          const applicationId = `app-exp-${user.uid}`;
-          const roleAppId = `roleapp_${user.uid}_expert`;
-          const expertId = `exp-${user.uid.slice(0, 10)}`;
-
-          const expertAppData = {
-            applicationId,
-            userId: user.uid,
-            fullName: (data.fullName || user.displayName || 'Specialist').trim(),
-            email: (data.email || user.email || '').trim(),
-            professionalTitle: (data.professionalTitle || 'Ecosystem Specialist').trim(),
-            bio: (data.bio || '').trim(),
-            skills: data.skills || [],
-            serviceCategories: data.serviceCategories || [],
-            yearsOfExperience: Number(data.yearsOfExperience) || 1,
-            portfolioLinks: data.portfolioLinks || [],
-            location: data.location || 'Remote',
-            languages: data.languages || ['English'],
-            status: 'PENDING_REVIEW',
-            submittedAt: now,
-            updatedAt: now,
-          };
-
-          const roleAppData = {
-            applicationId: roleAppId,
-            userId: user.uid,
-            userEmail: expertAppData.email,
-            userName: expertAppData.fullName,
-            currentRole: 'CUSTOMER',
-            targetRole: 'EXPERT',
-            status: 'PENDING_REVIEW',
-            reason: expertAppData.bio,
-            skills: expertAppData.skills,
-            portfolioUrl: (data.portfolioLinks && data.portfolioLinks[0]?.url) || '',
-            professionalTitle: expertAppData.professionalTitle,
-            location: expertAppData.location,
-            yearsOfExperience: expertAppData.yearsOfExperience,
-            serviceCategories: expertAppData.serviceCategories,
-            createdAt: now,
-            updatedAt: now,
-          };
-
-          await setDoc(doc(db, 'expertApplications', applicationId), expertAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'expertApplications', user.uid), expertAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'roleApplications', roleAppId), roleAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'users', user.uid), {
-            pendingRole: 'EXPERT',
-            roleApplicationId: roleAppId,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-
-          await setDoc(doc(db, 'experts', expertId), {
-            expertId,
-            userId: user.uid,
-            fullName: expertAppData.fullName,
-            professionalTitle: expertAppData.professionalTitle,
-            bio: expertAppData.bio,
-            skills: expertAppData.skills,
-            serviceCategories: expertAppData.serviceCategories,
-            yearsOfExperience: expertAppData.yearsOfExperience,
-            portfolioLinks: expertAppData.portfolioLinks,
-            location: expertAppData.location,
-            availabilityStatus: 'AVAILABLE',
-            profileVisibility: 'HIDDEN',
-            verificationStatus: 'PENDING',
-            completedProjectsCount: 0,
-            rating: 5.0,
-            createdAt: now,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-
-          return {
-            success: true,
-            message: 'Your specialist application has been recorded and is pending review by management.',
-          };
-        }
-
         return {
           success: false,
-          error: res.error || 'Failed to submit specialist application.',
+          error: res.data?.error || res.error || 'Failed to submit specialist application.',
         };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
@@ -553,83 +459,32 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Submit Project Request
   const submitProjectRequest = useCallback(
     async (payload: ServiceRequestSubmissionPayload): Promise<{ success: boolean; request?: ProjectRequest; error?: string }> => {
-      if (!user) {
-        return { success: false, error: 'Please sign in or create an account to start your project.' };
-      }
+      if (!user) return { success: false, error: 'Please sign in or create an account to start your project.' };
       try {
-        const res = await safeApiFetch('/api/services/requests', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            ...payload,
-            customerId: user.uid,
-            contactName: payload.contactName || profile?.fullName || user.displayName || 'Client',
-            contactEmail: payload.contactEmail || user.email || '',
-          }),
-        });
-
-        const resAny = res as any;
-        const resData = res.data as any;
-        const reqObj: ProjectRequest | undefined = resData?.request || resData?.data?.request || resAny?.request;
-
-        if (res.success && reqObj) {
-          setCustomerRequests((prev) => [reqObj, ...prev.filter(r => r.requestId !== reqObj.requestId)]);
-          return { success: true, request: reqObj };
-        }
-
-        // Dual-Layer fallback: if API returned a server error (e.g. 500/502/504), write to Supabase directly
-        if (db && (!res.success || res.status >= 500)) {
-          try {
-            console.warn('API returned server response status ' + res.status + '; attempting direct Supabase persistence fallback...');
-            const year = new Date().getFullYear();
-            const randomHex = Math.floor(100000 + Math.random() * 900000);
-            const requestReference = `NXR-REQ-${year}-${randomHex}`;
-            const requestId = `req-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-            const now = new Date().toISOString();
-
-            const fallbackRequest: ProjectRequest = {
-              requestId,
-              requestReference,
+        const res = await safeApiFetch<{ success: boolean; request?: ProjectRequest; error?: string }>(
+          '/api/services/requests',
+          {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              ...payload,
               customerId: user.uid,
-              customerName: payload.contactName || profile?.fullName || user.displayName || 'Client',
-              customerEmail: payload.contactEmail || user.email || '',
-              customerPhone: payload.contactPhone || '',
-              categoryId: payload.categoryId,
-              categoryName: categories.find(c => c.id === payload.categoryId || c.slug === payload.categoryId)?.name || 'Digital Services',
-              categorySlug: categories.find(c => c.id === payload.categoryId || c.slug === payload.categoryId)?.slug || payload.categoryId,
-              projectTitle: payload.projectTitle.trim(),
-              description: payload.description.trim(),
-              goals: payload.goals.trim(),
-              requiredSkills: Array.isArray(payload.requiredSkills) ? payload.requiredSkills.slice(0, 15) : [],
-              budgetMin: Number(payload.budgetMin) || 0,
-              budgetMax: Number(payload.budgetMax) || 0,
-              currency: (payload.currency || 'NGN').toUpperCase().trim(),
-              preferredTimeline: payload.preferredTimeline || 'Flexible',
-              priority: payload.priority || 'MEDIUM',
-              attachments: (payload.attachments || []).slice(0, 5),
-              additionalNotes: payload.additionalNotes || '',
-              status: 'SUBMITTED',
-              preferredExpertId: payload.preferredExpertId || '',
-              createdBy: user.uid,
-              createdAt: now,
-              updatedAt: now,
-            };
-
-            await setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(fallbackRequest));
-            setCustomerRequests((prev) => [fallbackRequest, ...prev]);
-            return { success: true, request: fallbackRequest };
-          } catch (directErr) {
-            console.error('Direct Supabase submission fallback failed:', directErr);
+              contactName: payload.contactName || profile?.fullName || user.displayName || 'Client',
+              contactEmail: payload.contactEmail || user.email || '',
+            }),
           }
+        );
+        const request = res.data?.request;
+        if (res.success && res.data?.success && request) {
+          setCustomerRequests((previous) => [request, ...previous.filter((item) => item.requestId !== request.requestId)]);
+          return { success: true, request };
         }
-
-        const errorMsg = res.error || resAny?.message || resData?.message || 'Failed to submit request';
-        return { success: false, error: errorMsg };
+        return { success: false, error: res.data?.error || res.error || 'Failed to submit request.' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
     },
-    [user, profile, categories, getAuthHeaders]
+    [user, profile, getAuthHeaders]
   );
 
   // Get Single Request Detail
@@ -729,51 +584,22 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (requestId: string, status: ProjectRequestStatus, note?: string): Promise<{ success: boolean; error?: string }> => {
       if (!user) return { success: false, error: 'Authentication required' };
       try {
-        const res = await safeApiFetch(`/api/services/requests/${requestId}/status`, {
+        const res = await safeApiFetch<{ success: boolean; error?: string }>(`/api/services/requests/${requestId}/status`, {
           method: 'PATCH',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
-            status,
-            note,
-            userId: user.uid,
-            userRole: profile?.role || 'CUSTOMER',
-          }),
+          body: JSON.stringify({ status, note }),
         });
-        const resAny = res as any;
-        if (res.success) {
-          fetchCustomerRequests();
-          fetchExpertProjects();
-          if (['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '')) {
-            fetchManagementRequests();
-          }
+        if (res.success && res.data?.success) {
+          await fetchCustomerRequests();
+          await fetchExpertProjects();
+          if (['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '')) await fetchManagementRequests();
           return { success: true };
         }
-
-        // Direct Supabase fallback
-        if (db) {
-          try {
-            await setDoc(
-              doc(db, 'projectRequests', requestId),
-              sanitizeSupabaseData({
-                status,
-                updatedAt: new Date().toISOString(),
-              }),
-              { merge: true }
-            );
-            fetchCustomerRequests();
-            fetchExpertProjects();
-            return { success: true };
-          } catch (directErr) {
-            console.warn('Direct Supabase status update fallback notice:', directErr);
-          }
-        }
-
-        return { success: false, error: res.error || resAny?.message || 'Failed to update status' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to update status' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [user, profile, getAuthHeaders, fetchCustomerRequests, fetchExpertProjects]
   );
 
@@ -820,47 +646,23 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const isManagement = ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile?.role || '');
         const isExpert = profile?.role === 'EXPERT';
         const senderRole = isManagement ? 'MANAGEMENT' : isExpert ? 'EXPERT' : 'CUSTOMER';
-
-        const res = await safeApiFetch(`/api/services/projects/${requestId}/updates`, {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            message,
-            attachments,
-            senderId: user.uid,
-            senderName: profile?.fullName || user.displayName || 'Member',
-            senderRole,
-          }),
-        });
-
-        const resAny = res as any;
-        const resData = res.data as any;
-        const updObj = resData?.update || resAny?.update;
-        if (res.success && updObj) {
-          return { success: true, update: updObj };
-        }
-
-        // Direct Supabase fallback
-        if (db) {
-          try {
-            const updateId = `upd-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-            const fallbackUpdate: ProjectUpdate = {
-              updateId,
-              requestId,
+        const res = await safeApiFetch<{ success: boolean; update?: ProjectUpdate; error?: string }>(
+          `/api/services/projects/${requestId}/updates`,
+          {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              message,
+              attachments,
               senderId: user.uid,
               senderName: profile?.fullName || user.displayName || 'Member',
               senderRole,
-              message,
-              createdAt: new Date().toISOString(),
-            };
-            await setDoc(doc(db, 'projectRequests', requestId, 'updates', updateId), sanitizeSupabaseData(fallbackUpdate));
-            return { success: true, update: fallbackUpdate };
-          } catch (dbErr) {
-            console.warn('Direct Supabase post update fallback notice:', dbErr);
+            }),
           }
-        }
-
-        return { success: false, error: res.error || resAny?.message || 'Failed to post update' };
+        );
+        const update = res.data?.update;
+        if (res.success && res.data?.success && update) return { success: true, update };
+        return { success: false, error: res.data?.error || res.error || 'Failed to post update' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
@@ -1036,31 +838,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             body: JSON.stringify(categoryData),
           }
         );
-        if (res.success) {
+        if (res.success && res.data?.success) {
           await fetchCategories();
           return { success: true };
         }
-
-        // Direct Supabase fallback
-        if (db) {
-          const catId = categoryData.id || `sc-${categoryData.slug}`;
-          const catDoc = {
-            id: catId,
-            name: categoryData.name,
-            slug: categoryData.slug,
-            description: categoryData.description || '',
-            icon: categoryData.icon || 'Code',
-            isActive: categoryData.isActive !== false,
-            displayOrder: categoryData.displayOrder || 1,
-            skills: categoryData.skills || [],
-            updatedAt: new Date().toISOString(),
-          };
-          await setDoc(doc(db, 'serviceCategories', catId), catDoc, { merge: true });
-          await fetchCategories();
-          return { success: true };
-        }
-
-        return { success: false, error: res.error || 'Failed to save category' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to save category' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
@@ -1083,19 +865,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           method: 'DELETE',
           headers: getAuthHeaders(),
         });
-        if (res.success) {
+        if (res.success && res.data?.success) {
           await fetchCategories();
-          return { success: true, mode: res.data?.mode, message: res.data?.message };
+          return { success: true, mode: res.data.mode, message: res.data.message };
         }
-
-        // Direct Supabase fallback for deletion/deactivation
-        if (db) {
-          await deleteDoc(doc(db, 'serviceCategories', id)).catch(() => null);
-          await fetchCategories();
-          return { success: true, mode: 'DELETED', message: 'Category removed via authoritative database' };
-        }
-
-        return { success: false, error: res.error || 'Failed to delete category' };
+        return { success: false, error: res.data?.error || res.error || 'Failed to delete category' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }

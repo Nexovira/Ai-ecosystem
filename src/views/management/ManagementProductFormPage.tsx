@@ -29,13 +29,9 @@ import { ProductFormInput } from '../../types/seller';
 import { Product, ProductAvailability, ProductStatus } from '../../types/marketplace';
 import { CloudinaryMediaGuide } from '../../components/common/CloudinaryMediaGuide';
 import { MAX_PRODUCT_IMAGES, validateProductImageUrl } from '../../utils/imageUrlValidator';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "../../lib/supabaseRecords";
+import { doc, getDoc } from "../../lib/supabaseRecords";
 import { db } from "../../lib/supabaseRecords";
 import { safeApiFetch } from '../../lib/apiClient';
-import {
-  normalizeProductForSupabase,
-  normalizeProductUpdatesForSupabase,
-} from '../../utils/productNormalization';
 
 // Preset studio asset options for quick selection
 const tvImg = '/assets/images/marketplace_smart_tv_1790288884514.jpg';
@@ -60,16 +56,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   // Form State
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [category, setCategory] = useState('Electronics');
+  const [category, setCategory] = useState('');
   const [subcategory, setSubcategory] = useState('');
   const [brand, setBrand] = useState('');
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState<number | ''>('');
   const [currency, setCurrency] = useState('NGN');
   const [discountPrice, setDiscountPrice] = useState<number | ''>('');
-  const [stockQuantity, setStockQuantity] = useState<number | ''>(10);
-  const [availabilityStatus, setAvailabilityStatus] = useState<ProductAvailability>('IN_STOCK');
-  const [productStatus, setProductStatus] = useState<ProductStatus>('PUBLISHED');
+  const [stockQuantity, setStockQuantity] = useState<number | ''>('');
+  const [availabilityStatus, setAvailabilityStatus] = useState<ProductAvailability>('OUT_OF_STOCK');
+  const [productStatus, setProductStatus] = useState<ProductStatus>('DRAFT');
   const [shortDescription, setShortDescription] = useState('');
   const [fullDescription, setFullDescription] = useState('');
 
@@ -85,14 +81,14 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
     setOptimizing(true);
     setAiNotice(null);
     try {
-      const headers: HeadersInit = { 'Content-Type': 'application/json' };
-      if (user) {
-        headers['x-user-id'] = user.uid;
-        headers['x-user-role'] = profile?.role || 'ADMIN';
-      }
-      const res = await fetch('/api/ai/seller/optimize-listing', {
+      const res = await safeApiFetch<{
+        success: boolean;
+        optimizedTitle?: string;
+        optimizedDescription?: string;
+        readabilityScore?: string;
+        error?: string;
+      }>('/api/ai/management/optimize-product-listing', {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           currentTitle: name,
           currentDescription: fullDescription || shortDescription,
@@ -100,26 +96,26 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
           price: Number(price) || 0,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = res.data;
+      if (res.success && data?.success) {
         if (data.optimizedTitle) setName(data.optimizedTitle);
         if (data.optimizedDescription) {
           setFullDescription(data.optimizedDescription);
-          setShortDescription(data.optimizedDescription.slice(0, 160) + '...');
+          setShortDescription(data.optimizedDescription.slice(0, 160));
         }
-        setAiNotice(`Listing optimized! Readability rating: ${data.readabilityScore || 'Clear & High Conversion'}. Please review and approve before saving.`);
+        setAiNotice(`Listing optimized. Readability rating: ${data.readabilityScore || 'Not provided'}. Review the content before saving.`);
       } else {
-        setAiNotice(data.error || 'AI copy service temporarily unavailable.');
+        setAiNotice(data?.error || res.error || 'AI copy service temporarily unavailable.');
       }
-    } catch {
-      setAiNotice('Failed to reach AI optimization engine.');
+    } catch (err: unknown) {
+      setAiNotice(err instanceof Error ? err.message : 'Failed to reach AI optimization engine.');
     } finally {
       setOptimizing(false);
     }
   };
 
   // Multiple Images Support
-  const [primaryImageUrl, setPrimaryImageUrl] = useState(tvImg);
+  const [primaryImageUrl, setPrimaryImageUrl] = useState('');
   const [additionalImages, setAdditionalImages] = useState<string[]>([]);
   const [primaryError, setPrimaryError] = useState<string | null>(null);
   const [additionalErrors, setAdditionalErrors] = useState<Record<number, string>>({});
@@ -129,10 +125,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   // Specifications
-  const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([
-    { key: 'Color', value: 'Space Gray' },
-    { key: 'Warranty', value: '1 Year Manufacturer Direct' },
-  ]);
+  const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([]);
 
   // Product Variants
   const [hasVariants, setHasVariants] = useState(false);
@@ -141,10 +134,10 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   >([]);
 
   // Logistics & Warranty
-  const [warrantyInfo, setWarrantyInfo] = useState('12 Months Official Manufacturer Warranty');
-  const [returnPolicy, setReturnPolicy] = useState('7 Days Hassle-Free Replacement for Verified Defects');
-  const [shippingWeight, setShippingWeight] = useState<number | ''>(1.5);
-  const [tags, setTags] = useState('electronics, premium, nexovira');
+  const [warrantyInfo, setWarrantyInfo] = useState('');
+  const [returnPolicy, setReturnPolicy] = useState('');
+  const [shippingWeight, setShippingWeight] = useState<number | ''>('');
+  const [tags, setTags] = useState('');
 
   // Submit Feedback
   const [submitting, setSubmitting] = useState(false);
@@ -182,16 +175,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
     if (existingProduct) {
       setName(existingProduct.name || '');
       setSlug(existingProduct.slug || '');
-      setCategory(existingProduct.category || 'Electronics');
+      setCategory(existingProduct.category || '');
       setSubcategory(existingProduct.subcategory || '');
       setBrand(existingProduct.brand || '');
       setSku(existingProduct.sku || '');
       setPrice(existingProduct.price || '');
       setCurrency(existingProduct.currency || 'NGN');
       setDiscountPrice(existingProduct.discountPrice ?? '');
-      setStockQuantity(existingProduct.stockQuantity ?? 10);
-      setAvailabilityStatus(existingProduct.availabilityStatus || 'IN_STOCK');
-      setProductStatus(existingProduct.productStatus || 'PUBLISHED');
+      setStockQuantity(existingProduct.stockQuantity ?? '');
+      setAvailabilityStatus(existingProduct.availabilityStatus || 'OUT_OF_STOCK');
+      setProductStatus(existingProduct.productStatus || 'DRAFT');
       setShortDescription(existingProduct.shortDescription || '');
       setFullDescription(existingProduct.fullDescription || '');
 
@@ -405,16 +398,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
       slug: slug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       category,
       subcategory: subcategory.trim() || undefined,
-      brand: brand.trim() || 'Nexovira Direct',
+      brand: brand.trim(),
       sku: sku.trim().toUpperCase(),
       price: Number(price),
       currency,
       discountPrice: discountPrice !== '' ? Number(discountPrice) : undefined,
       stockQuantity: Number(stockQuantity),
-      availabilityStatus,
+      availabilityStatus: Number(stockQuantity) <= 0 ? 'OUT_OF_STOCK' : availabilityStatus,
       productStatus,
-      shortDescription: shortDescription.trim() || name.trim(),
-      fullDescription: fullDescription.trim() || shortDescription.trim(),
+      shortDescription: shortDescription.trim(),
+      fullDescription: fullDescription.trim(),
       productImages: formattedImages,
       specifications: formattedSpecs,
       variants: formattedVariants,
@@ -424,64 +417,41 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
 
     try {
       if (isEditing && productId) {
-        // Update existing product
-        const productRef = doc(db, 'products', productId);
-        const updates = normalizeProductUpdatesForSupabase(inputData, existingProduct || undefined);
-        updates.updatedAt = serverTimestamp();
-        await updateDoc(productRef, updates);
-
-        // Clear any deletion tombstone
-        await deleteDoc(doc(db, 'tombstones', `product_${productId}`)).catch(() => {});
-
-        // Sync with backend API
-        await safeApiFetch(`/api/management/products/${productId}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-            'x-user-role': profile?.role || 'ADMIN',
-            'x-user-email': user.email || '',
-          },
-          body: JSON.stringify({ ...inputData, productId }),
-        }).catch((e) => console.warn('Backend sync warning:', e));
-
+        const res = await safeApiFetch<{ success: boolean; product?: Product; error?: string }>(
+          `/api/management/products/${productId}`,
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': user.uid,
+              'x-user-role': profile?.role || '',
+              'x-user-email': user.email || '',
+            },
+            body: JSON.stringify({ ...inputData, productId }),
+          }
+        );
+        if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to update product.');
         await refreshCatalog();
         setSuccessMessage(`Product "${name}" successfully updated.`);
         setTimeout(() => navigate('/management/products'), 1000);
       } else {
-        // Create new product
         const newProductId = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-        const sellerId = 'seller-admin';
-
-        const supabaseDoc = normalizeProductForSupabase(newProductId, sellerId, inputData, {
-          isPublished: productStatus === 'PUBLISHED',
-          timestamps: {
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            publishedAt: productStatus === 'PUBLISHED' ? serverTimestamp() : null,
-          },
-        });
-
-        const productRef = doc(db, 'products', newProductId);
-        await setDoc(productRef, supabaseDoc);
-
-        // Clear any tombstone
-        await deleteDoc(doc(db, 'tombstones', `product_${newProductId}`)).catch(() => {});
-
-        // Sync with backend API
-        await safeApiFetch('/api/management/products', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': user.uid,
-            'x-user-role': profile?.role || 'ADMIN',
-            'x-user-email': user.email || '',
-          },
-          body: JSON.stringify({ ...inputData, productId: newProductId }),
-        }).catch((e) => console.warn('Backend sync warning:', e));
-
+        const res = await safeApiFetch<{ success: boolean; product?: Product; error?: string }>(
+          '/api/management/products',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': user.uid,
+              'x-user-role': profile?.role || '',
+              'x-user-email': user.email || '',
+            },
+            body: JSON.stringify({ ...inputData, productId: newProductId }),
+          }
+        );
+        if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to create product.');
         await refreshCatalog();
-        setSuccessMessage(`Product "${name}" successfully published to the marketplace catalog.`);
+        setSuccessMessage(`Product "${name}" successfully saved to the marketplace catalog.`);
         setTimeout(() => navigate('/management/products'), 1000);
       }
     } catch (err: unknown) {
@@ -639,6 +609,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full bg-[#01213D] text-white text-sm px-4 py-2.5 rounded-lg border border-[#0682F4]/30 focus:border-[#08E6F9] focus:outline-none"
                 >
+                  <option value="" disabled>Select a category</option>
                   {categories.map((c) => (
                     <option key={c.categoryId} value={c.name}>
                       {c.name}

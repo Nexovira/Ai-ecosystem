@@ -404,13 +404,16 @@ export class DigitalProductService {
     }
     const requestedPrice = Number(input.price);
     const isFree = input.isFree === true;
-    if (!isFree && (!Number.isFinite(requestedPrice) || requestedPrice <= 0)) {
-      throw new Error('Set a valid sale price before creating a paid digital product, or explicitly mark it as free.');
+    if (!isFree && Number.isFinite(requestedPrice) && requestedPrice < 0) {
+      throw new Error('A digital product price cannot be negative.');
     }
-    if (isFree && requestedPrice > 0) {
+    if (input.status === 'PUBLISHED' && !isFree && (!Number.isFinite(requestedPrice) || requestedPrice <= 0)) {
+      throw new Error('Set a valid sale price before publishing a paid digital product, or explicitly mark it as free.');
+    }
+    if (isFree && Number.isFinite(requestedPrice) && requestedPrice > 0) {
       throw new Error('A free digital product cannot also have a sale price.');
     }
-    const price = isFree ? 0 : Math.round(requestedPrice);
+    const price = isFree ? 0 : (Number.isFinite(requestedPrice) && requestedPrice > 0 ? Math.round(requestedPrice) : 0);
     if (input.affiliateEligible && (!Number.isFinite(Number(input.commissionRate)) || Number(input.commissionRate) <= 0 || Number(input.commissionRate) > 100)) {
       throw new Error('Set a valid affiliate commission rate between 0 and 100 percent.');
     }
@@ -561,8 +564,9 @@ export class DigitalProductService {
         product.price = 0;
         product.isFree = true;
       } else {
-        if (!Number.isFinite(requestedPrice) || requestedPrice <= 0) throw new Error('Set a sale price greater than zero, or explicitly mark the product as free.');
-        product.price = Math.round(requestedPrice);
+        if (!Number.isFinite(requestedPrice) || requestedPrice < 0) throw new Error('Enter a valid sale price.');
+        if (product.status === 'PUBLISHED' && requestedPrice <= 0) throw new Error('A paid publication needs a sale price greater than zero before publishing.');
+        product.price = requestedPrice > 0 ? Math.round(requestedPrice) : 0;
         product.isFree = false;
       }
     }

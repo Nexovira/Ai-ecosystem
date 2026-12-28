@@ -656,7 +656,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
                         <td className="py-3.5 px-4">{p.categoryName}</td>
                         <td className="py-3.5 px-4 font-mono text-[11px] text-[#08E6F9]">{p.productType}</td>
                         <td className="py-3.5 px-4 font-mono font-bold text-white">
-                          {p.isFree ? 'FREE' : formatPrice(p.price)}
+                          {p.isFree ? 'FREE' : p.price > 0 ? formatPrice(p.price) : 'Not set'}
                         </td>
                         <td className="py-3.5 px-4">
                           <span

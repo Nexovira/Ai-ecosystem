@@ -196,17 +196,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           order: data.order ?? 99,
         };
 
-        // 1. Authoritative direct Supabase write
-        if (db) {
-          try {
-            await setDoc(doc(db, 'categories', catId), sanitizeSupabaseData(fullCat), { merge: true });
-            await deleteDoc(doc(db, 'tombstones', `product_category_${catId}`)).catch(() => {});
-          } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Supabase category write warning:', fsErr);
-          }
-        }
-
-        // 2. Sync with backend API
+        // Management API is the only category write path.
         const res = await safeApiFetch<{ success: boolean; category?: Category; error?: string }>('/api/management/categories', {
           method: 'POST',
           headers: {
@@ -218,11 +208,11 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           body: JSON.stringify(fullCat),
         });
 
-        await refreshCatalog();
-        if (res.data?.success) {
-          return { success: true, category: res.data.category || fullCat };
+        if (!res.success || !res.data?.success) {
+          throw new Error(res.data?.error || res.error || 'Failed to add category.');
         }
-        return { success: true, category: fullCat };
+        await refreshCatalog();
+        return { success: true, category: res.data.category || fullCat };
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Error adding category';
         return { success: false, error: msg };
@@ -234,17 +224,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const updateCategory = useCallback(
     async (categoryId: string, updates: Partial<Category>) => {
       try {
-        // 1. Authoritative direct Supabase write
-        if (db) {
-          try {
-            await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(updates), { merge: true });
-            await deleteDoc(doc(db, 'tombstones', `product_category_${categoryId}`)).catch(() => {});
-          } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Supabase category update warning:', fsErr);
-          }
-        }
-
-        // 2. Sync with backend API
+        // Management API is the only category write path.
         const res = await safeApiFetch<{ success: boolean; category?: Category; error?: string }>('/api/management/categories', {
           method: 'POST',
           headers: {
@@ -256,8 +236,9 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           body: JSON.stringify({ ...updates, categoryId }),
         });
 
+        if (!res.success || !res.data?.success) throw new Error(res.data?.error || res.error || 'Failed to update category.');
         await refreshCatalog();
-        return { success: true, category: res.data?.category };
+        return { success: true, category: res.data.category };
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Error updating category';
         return { success: false, error: msg };
@@ -269,22 +250,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const deleteCategory = useCallback(
     async (categoryId: string) => {
       try {
-        // 1. Authoritative direct Supabase deletion & tombstone
-        if (db) {
-          try {
-            await deleteDoc(doc(db, 'categories', categoryId)).catch(() => {});
-            await setDoc(doc(db, 'tombstones', `product_category_${categoryId}`), {
-              entityType: 'product_category',
-              entityId: categoryId,
-              deletedAt: serverTimestamp(),
-              deletedBy: user?.email || 'admin',
-            }).catch(() => {});
-          } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Supabase category delete warning:', fsErr);
-          }
-        }
-
-        // 2. Sync with backend API
+        // Management API is the only category delete/deactivate path.
         const res = await safeApiFetch<{ success: boolean; error?: string; inUseCount?: number }>(`/api/management/categories/${categoryId}`, {
           method: 'DELETE',
           headers: {
@@ -294,6 +260,10 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           },
         });
 
+        if (!res.success || !res.data?.success) {
+          if (res.data?.inUseCount) return { success: false, error: res.data.error || 'Category is in use.', inUseCount: res.data.inUseCount };
+          throw new Error(res.data?.error || res.error || 'Failed to delete category.');
+        }
         await refreshCatalog();
         if (res.data && !res.data.success && res.data.inUseCount) {
           return {

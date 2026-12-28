@@ -22,8 +22,6 @@ import {
   Info,
 } from 'lucide-react';
 import { useRouter } from '../../context/RouterContext';
-import { doc, deleteDoc, setDoc, serverTimestamp, getDocs, collection } from "../../lib/supabaseRecords";
-import { db } from "../../lib/supabaseRecords";
 import { Product, Category } from '../../types/marketplace';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { safeApiFetch } from '../../lib/apiClient';
@@ -76,37 +74,23 @@ export const ManagementProductsPage: React.FC = () => {
     if (!user || !profile) return;
     setDeletingProduct(true);
     try {
-      const isDefaultAdmin =
-        user?.email?.toLowerCase() === 'nexoviratech@gmail.com' ||
-        user?.email?.toLowerCase() === 'nexovirasupport@gmail.com';
-      const effectiveRole = profile?.role || (isDefaultAdmin ? 'SUPER_ADMIN' : '');
-
-      // 1. Authoritative Backend Management Deletion with safeApiFetch
-      const res = await safeApiFetch<{ success: boolean; message?: string }>(
+      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string }>(
         `/api/management/products/${p.productId}`,
         {
           method: 'DELETE',
           headers: {
             'Content-Type': 'application/json',
             'x-user-id': user.uid,
-            'x-user-role': effectiveRole,
+            'x-user-role': profile.role || '',
             'x-user-email': user.email || '',
           },
         }
       );
-
-      // 2. Direct client Supabase sync & anti-resurrection tombstone
-      if (db) {
-        await deleteDoc(doc(db, 'products', p.productId)).catch(() => null);
-        await setDoc(doc(db, 'tombstones', `product_${p.productId}`), {
-          entityType: 'product',
-          entityId: p.productId,
-          deletedAt: serverTimestamp(),
-          deletedBy: user.email || 'admin',
-        }).catch(() => null);
+      if (!res.success || !res.data?.success) {
+        throw new Error(res.data?.error || res.error || 'Failed to delete product.');
       }
 
-      // 3. Immediately remove from local state so it vanishes from the UI instantaneously
+      // Update the UI only after the management API confirms the database mutation.
       setProducts((prev) => prev.filter((item) => item.productId !== p.productId));
       setTotal((prev) => Math.max(0, prev - 1));
 
@@ -148,25 +132,17 @@ export const ManagementProductsPage: React.FC = () => {
         }
       );
 
-      const body = (res as any);
-      const prods: Product[] = body.products || body.data?.products;
-      if (res.success && Array.isArray(prods)) {
-        setProducts(prods);
-        setTotal(body.total ?? body.data?.total ?? prods.length);
-        return;
+      if (!res.success || !res.data?.success || !Array.isArray(res.data.products)) {
+        throw new Error(res.data?.error || res.error || 'Failed to load the management product catalogue.');
       }
-
-      // Direct Supabase fallback
-      if (db) {
-        const snap = await getDocs(collection(db, 'products'));
-        const list: Product[] = [];
-        snap.forEach((d) => list.push(d.data() as Product));
-        setProducts(list);
-        setTotal(list.length);
-      }
+      setProducts(res.data.products);
+      setTotal(res.data.total ?? res.data.products.length);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Notice fetching products';
-      console.warn('fetchProducts notice:', msg);
+      console.warn('fetchProducts failed:', msg);
+      setError(msg);
+      setProducts([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
