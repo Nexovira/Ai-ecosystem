@@ -50,7 +50,7 @@ type Constraint = { kind: "where"; field: string; op: string; value: unknown } |
 type Ref = { kind: "collection" | "document"; path: string; id?: string; constraints?: Constraint[] };
 export function collection(_db: unknown, ...segments: string[]): Ref { return { kind: "collection", path: segments.filter(Boolean).join("/") }; }
 export function doc(parent: any, ...segments: string[]): Ref {
-  if (parent && typeof parent === "object" && parent.kind) {
+  if (parent && typeof parent === "object" && (parent.kind === "collection" || parent.kind === "document")) {
     const ref = parent as Ref;
     if (ref.kind === "collection") return { kind: "document", path: ref.path, id: segments[0] || crypto.randomUUID() };
     const all = [ref.path, ref.id, ...segments].filter(Boolean);
@@ -66,7 +66,7 @@ export const serverTimestamp = () => new Date().toISOString();
 export function query(ref: Ref, ...constraints: Constraint[]): Ref { return { ...ref, constraints }; }
 function isPublic(payload: any) {
   const status = String(payload?.status ?? payload?.publicationStatus ?? "").toLowerCase();
-  return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true || ["published", "active", "verified", "approved"].includes(status);
+  return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true || ["published", "verified", "approved"].includes(status);
 }
 function documentSnapshot(row: any) { return { id: row.record_id, exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
 function encodeFilter(value: unknown) { return String(value).replace(/,/g, "\\,"); }
