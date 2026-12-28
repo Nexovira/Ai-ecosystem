@@ -6,8 +6,8 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
-} from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db, auth } from "../lib/supabaseRecords";
 import {
   DigitalProduct,
   DigitalProductCategory,
