@@ -167,11 +167,8 @@ export class DigitalProductService {
       displayOrder: categoryData.displayOrder ?? existing?.displayOrder ?? this.categoriesCache.size + 1,
     };
 
+    await setDoc(doc(db, 'digitalProductCategories', id), sanitizeSupabaseData(category), { merge: true });
     this.categoriesCache.set(id, category);
-
-    if (db) {
-      setDoc(doc(db, 'digitalProductCategories', id), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
-    }
     return category;
   }
 
@@ -201,13 +198,13 @@ export class DigitalProductService {
       (p) => p.category === categoryId || p.categorySlug === category!.slug
     );
     if (hasProducts) {
-      category.isActive = false;
-      if (db) {
-        await setDoc(doc(db, 'digitalProductCategories', categoryId), { isActive: false }, { merge: true }).catch(() => null);
-      }
+      const deactivated = { ...category, isActive: false };
+      await setDoc(doc(db, 'digitalProductCategories', categoryId), { isActive: false }, { merge: true });
+      this.categoriesCache.set(categoryId, deactivated);
       return { success: true, mode: 'DEACTIVATED', message: 'Category deactivated to preserve active publications.' };
     }
 
+    await deleteDoc(doc(db, 'digitalProductCategories', categoryId));
     this.categoriesCache.delete(categoryId);
     await antiResurrectionService.recordTombstone(
       'digital_category',
@@ -216,9 +213,6 @@ export class DigitalProductService {
       'DELETED',
       `Digital category ${category.name} deleted by administrator`
     );
-    if (db) {
-      await deleteDoc(doc(db, 'digitalProductCategories', categoryId)).catch(() => null);
-    }
     return { success: true, mode: 'DELETED', message: 'Category permanently removed.' };
   }
 
@@ -368,6 +362,9 @@ export class DigitalProductService {
       throw new Error('A free digital product cannot also have a sale price.');
     }
     const price = isFree ? 0 : Math.round(requestedPrice);
+    if (input.affiliateEligible && (!Number.isFinite(Number(input.commissionRate)) || Number(input.commissionRate) <= 0 || Number(input.commissionRate) > 100)) {
+      throw new Error('Set a valid affiliate commission rate between 0 and 100 percent.');
+    }
 
     // A real category is required; never invent a fallback category.
     const category = await this.getCategoryBySlug(input.categorySlug);
