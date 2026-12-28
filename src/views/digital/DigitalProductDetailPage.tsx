@@ -428,7 +428,7 @@ export const DigitalProductDetailPage: React.FC<DigitalProductDetailPageProps> =
               </div>
 
               {/* Sample Preview Trigger Button */}
-              {product.previewInfo && (
+              {product.previewInfo?.excerptText?.trim() && (
                 <div className="absolute bottom-4 right-4">
                   <button
                     onClick={() => setPreviewOpen(true)}
@@ -556,15 +556,8 @@ export const DigitalProductDetailPage: React.FC<DigitalProductDetailPageProps> =
 
                     {/* Primary Read Ebook (Publuu Interactive Reader) */}
                     {(() => {
-                      const readUrl =
-                        product.externalReadingUrl ||
-                        product.publuuUrl ||
-                        (product.externalFileUrl && product.externalFileUrl.includes('publuu.com') ? product.externalFileUrl : null) ||
-                        (product.productId?.includes('ai-driven') || product.slug?.includes('ai-driven')
-                          ? 'https://publuu.com/flip-book/1209759/2692765'
-                          : product.productId?.includes('website') || product.slug?.includes('website')
-                          ? 'https://publuu.com/flip-book/1209759/2692718'
-                          : null);
+                      const readUrl = product.externalReadingUrl || product.publuuUrl ||
+                        (product.externalFileUrl?.startsWith('https://') ? product.externalFileUrl : null);
 
                       if (!readUrl) return null;
 
@@ -705,12 +698,8 @@ export const DigitalProductDetailPage: React.FC<DigitalProductDetailPageProps> =
             </div>
 
             <div className="p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-[#CCD2D9] leading-relaxed">
-              <div className="p-4 rounded-xl bg-[#011B33] border border-[#0682F4]/20 text-[11px] text-[#08E6F9]">
-                Notice: This is a verified public sample excerpt authorized by the author. Full files are unlocked upon acquisition.
-              </div>
               <div className="whitespace-pre-line font-mono bg-[#011B33]/80 p-5 rounded-xl border border-[#0682F4]/20 text-xs text-[#CCD2D9]">
-                {product.previewInfo?.excerptText ||
-                  'No sample excerpt text provided by author. This publication includes full deliverable package upon purchase.'}
+                {product.previewInfo?.excerptText}
               </div>
             </div>
 
