@@ -140,8 +140,24 @@ export class DigitalProductService {
   }
 
   public async getAllCategoriesForManagement(): Promise<DigitalProductCategory[]> {
-    await this.init();
-    return Array.from(this.categoriesCache.values()).sort((a, b) => a.displayOrder - b.displayOrder);
+    const snapshot = await getDocs(collection(db, 'digitalProductCategories'));
+    return snapshot.docs
+      .map((entry) => ({ ...(entry.data() as DigitalProductCategory), id: (entry.data() as DigitalProductCategory).id || entry.id }))
+      .filter((category) => !antiResurrectionService.isTombstoned('digital_category', category.id))
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+  }
+
+  /**
+   * Read the current authoritative digital catalogue for management and analytics.
+   * Supabase RLS determines which rows the caller may see; this deliberately avoids
+   * the startup cache, which may have been populated by an anonymous request.
+   */
+  public async getAllProductsForManagement(): Promise<{ products: DigitalProduct[] }> {
+    const snapshot = await getDocs(collection(db, 'digitalProducts'));
+    const products = snapshot.docs
+      .map((entry) => ({ ...(entry.data() as DigitalProduct), productId: (entry.data() as DigitalProduct).productId || entry.id }))
+      .filter((product) => !antiResurrectionService.isTombstoned('digital_product', product.productId));
+    return { products };
   }
 
   public async saveCategory(
