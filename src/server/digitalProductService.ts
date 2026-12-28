@@ -152,12 +152,24 @@ export class DigitalProductService {
    * Supabase RLS determines which rows the caller may see; this deliberately avoids
    * the startup cache, which may have been populated by an anonymous request.
    */
-  public async getAllProductsForManagement(): Promise<{ products: DigitalProduct[] }> {
+  public async getAllProductsForManagement(filters: {
+    status?: string;
+    search?: string;
+    category?: string;
+  } = {}): Promise<{ products: DigitalProduct[]; total: number }> {
+    // Always query Supabase with the caller's JWT so admins see drafts and the public sees only RLS-approved rows.
     const snapshot = await getDocs(collection(db, 'digitalProducts'));
-    const products = snapshot.docs
+    let list = snapshot.docs
       .map((entry) => ({ ...(entry.data() as DigitalProduct), productId: (entry.data() as DigitalProduct).productId || entry.id }))
       .filter((product) => !antiResurrectionService.isTombstoned('digital_product', product.productId));
-    return { products };
+    if (filters.status && filters.status !== 'ALL') list = list.filter((product) => product.status === filters.status);
+    if (filters.category && filters.category !== 'ALL') list = list.filter((product) => product.categorySlug === filters.category || product.category === filters.category);
+    if (filters.search?.trim()) {
+      const term = filters.search.toLowerCase().trim();
+      list = list.filter((product) => product.title.toLowerCase().includes(term) || product.creatorName.toLowerCase().includes(term) || product.productId.toLowerCase().includes(term));
+    }
+    list.sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
+    return { products: list, total: list.length };
   }
 
   public async saveCategory(
@@ -645,32 +657,6 @@ export class DigitalProductService {
     return { success: true, mode: 'ARCHIVED', reason };
   }
 
-  // Management view includes drafts, unpublished and archived publications.
-  public async getAllProductsForManagement(filters: {
-    status?: string;
-    search?: string;
-    category?: string;
-  } = {}): Promise<{ products: DigitalProduct[]; total: number }> {
-    await this.init();
-
-    let list = Array.from(this.productsCache.values());
-    if (filters.status && filters.status !== 'ALL') {
-      list = list.filter((product) => product.status === filters.status);
-    }
-    if (filters.category && filters.category !== 'ALL') {
-      list = list.filter((product) => product.categorySlug === filters.category || product.category === filters.category);
-    }
-    if (filters.search?.trim()) {
-      const term = filters.search.toLowerCase().trim();
-      list = list.filter((product) =>
-        product.title.toLowerCase().includes(term) ||
-        product.creatorName.toLowerCase().includes(term) ||
-        product.productId.toLowerCase().includes(term)
-      );
-    }
-    list.sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
-    return { products: list, total: list.length };
-  }
 
   public async moderateProduct(
     productId: string,
