@@ -386,8 +386,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
-      const isOwner = trustedAdminEmails.includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
       if (!isOwner && !isRoleAuthorized) {
@@ -412,8 +411,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
-      const isOwner = trustedAdminEmails.includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
       if (!isOwner && !isRoleAuthorized) {
@@ -836,7 +834,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -859,7 +857,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
 
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
@@ -886,7 +884,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -923,7 +921,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management role required.' });
       }
@@ -949,7 +947,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = userRole === 'SUPER_ADMIN';
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Admin role required.' });
       }
@@ -1925,7 +1923,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.post('/api/affiliates/management/applications/:applicationId/review', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const reviewedBy = (req.headers['x-user-email'] as string) || userEmail;
+      const reviewedBy = (req.headers['x-user-email'] as string) || 'system';
       const { applicationId } = req.params;
       const { status, reviewNotes } = req.body;
 
@@ -2501,94 +2499,21 @@ Respond with a strictly valid JSON object matching this schema:
     return { userId, userRole: userRole as ManagementRole, userEmail };
   }
 
-  // Rate limiting tracker for administrator bootstrap requests (Max 3 attempts per 15 minutes)
-  const adminBootstrapAttempts = new Map<string, { count: number; firstAttempt: number }>();
-
-
-
   /**
    * POST /api/auth/bootstrap-first-admin
-   * Secure, rate-limited administrator setup flow.
-   * Dispatches an official Firebase password setup / reset email to the authorized owner.
+   * Legacy endpoint retained for compatibility. Supabase assigns the first Super Admin
+   * through the database bootstrap migration; no client-triggered administrator bootstrap exists.
    */
-  app.post('/api/auth/bootstrap-first-admin', async (req: Request, res: Response) => {
-    try {
-      const clientIp = req.ip || req.socket?.remoteAddress || 'unknown-client';
-      const now = Date.now();
-      const windowMs = 15 * 60 * 1000; // 15 minutes
-
-      // Enforce Rate Limiting & Anti-Exploitation
-      const currentAttempt = adminBootstrapAttempts.get(clientIp);
-      if (currentAttempt) {
-        if (now - currentAttempt.firstAttempt < windowMs) {
-          if (currentAttempt.count >= 3) {
-            return res.status(429).json({
-              success: false,
-              error: 'Rate limit exceeded: Too many administrator bootstrap attempts. Please wait 15 minutes before retrying.',
-            });
-          }
-          currentAttempt.count += 1;
-        } else {
-          adminBootstrapAttempts.set(clientIp, { count: 1, firstAttempt: now });
-        }
-      } else {
-        adminBootstrapAttempts.set(clientIp, { count: 1, firstAttempt: now });
-      }
-
-      const { email } = req.body;
-      const targetEmail = (email && typeof email === 'string') ? email.trim().toLowerCase() : userEmail;
-      const authorizedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
-
-      if (!authorizedAdminEmails.includes(targetEmail)) {
-        return res.status(403).json({
-          success: false,
-          error: 'Forbidden: Only authorized platform owner emails can initiate administrator bootstrap.',
-        });
-      }
-
-      // Check Firebase config API key
-      const apiKey = process.env.VITE_FIREBASE_API_KEY || 'AIzaSyBz7K59tDvfBlCsHFVH-p0a80Q5aMyXzaM';
-      const oobRes = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requestType: 'PASSWORD_RESET',
-            email: targetEmail,
-          }),
-        }
-      );
-
-      const oobData = await oobRes.json() as { error?: { message?: string } };
-      if (!oobRes.ok) {
-        console.error('Firebase Identity Toolkit error:', oobData);
-        return res.status(400).json({
-          success: false,
-          error: oobData.error?.message || 'Failed to dispatch password setup instructions.',
-        });
-      }
-
-      await managementService.recordAuditLog({
-        actorId: 'system-bootstrap',
-        actorEmail: targetEmail,
-        actorRole: 'SUPER_ADMIN',
-        action: 'ADMIN_BOOTSTRAP_DISPATCHED' as any,
-        targetType: 'ADMIN_ACCOUNT',
-        targetId: targetEmail,
-        newState: { email: targetEmail, status: 'SETUP_LINK_SENT' },
-        reason: 'Authorized administrator credential setup dispatched via email link',
-      });
-
-      return res.json({
-        success: true,
-        email: targetEmail,
-        message: `Password setup email successfully dispatched to ${targetEmail}. Please check your inbox to set your secure password.`,
-      });
-    } catch (err: unknown) {
-      console.error('Error in bootstrap-first-admin:', err);
-      return res.status(500).json({ success: false, error: 'Internal administrator bootstrap error' });
+  app.post('/api/auth/bootstrap-first-admin', (req: Request, res: Response) => {
+    const authResult = requireManagementAuth(req, res);
+    if (!authResult) return;
+    if (authResult.userRole !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, error: 'Only the existing Super Admin can manage platform access.' });
     }
+    return res.status(409).json({
+      success: false,
+      error: 'The first Super Admin is assigned automatically by Supabase. Use Team & Permissions to invite additional administrators.',
+    });
   });
 
   /**
