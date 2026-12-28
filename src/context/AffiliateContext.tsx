@@ -11,8 +11,8 @@ import {
   CommissionRecord,
   PaystackBank,
 } from '../types/affiliate';
-import { db } from '../lib/firebase';
-import { collection, doc, getDocs, setDoc, query, where } from 'firebase/firestore';
+import { db } from "../lib/supabaseRecords";
+import { collection, doc, getDocs, setDoc, query, where } from "../lib/supabaseRecords";
 
 interface ApiResponse<T = any> {
   success: boolean;
