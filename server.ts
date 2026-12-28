@@ -135,7 +135,8 @@ export async function createApp(): Promise<express.Express> {
     const authorization = req.headers.authorization || '';
     const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
     const token = tokenMatch?.[1]?.trim();
-    const identityKeys = ['userId', 'customerId', 'creatorId', 'senderId', 'reviewerId', 'ownerId', 'actorId', 'createdBy', 'updatedBy'];
+    const actorIdentityKeys = ['customerId', 'creatorId', 'senderId', 'reviewerId', 'ownerId', 'actorId', 'createdBy', 'updatedBy'];
+    const identityKeys = ['userId', ...actorIdentityKeys];
     const isManagementRoute = req.path.startsWith('/management/');
     const hasUnverifiedIdentity = identityKeys.some((key) => Boolean(req.body?.[key] || req.query?.[key]));
     if (!token) {
@@ -155,7 +156,7 @@ export async function createApp(): Promise<express.Express> {
 
       req.headers['x-user-id'] = authUser.id;
       req.headers['x-user-email'] = authUser.email || '';
-      for (const key of identityKeys) {
+      for (const key of actorIdentityKeys) {
         if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) req.body[key] = authUser.id;
         if (req.query && Object.prototype.hasOwnProperty.call(req.query, key)) req.query[key] = authUser.id;
       }
@@ -173,6 +174,9 @@ export async function createApp(): Promise<express.Express> {
       if (!roleResponse.ok) {
         console.warn('Could not resolve Supabase role for authenticated API request:', roleResponse.status);
         req.headers['x-user-role'] = '';
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'userRole')) req.body.userRole = 'CUSTOMER';
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'senderRole')) req.body.senderRole = 'CUSTOMER';
+        if (req.query && Object.prototype.hasOwnProperty.call(req.query, 'userRole')) req.query.userRole = 'CUSTOMER';
         return next();
       }
 
@@ -185,6 +189,7 @@ export async function createApp(): Promise<express.Express> {
       const verifiedRole = roleMap[roleRows[0]?.role || ''] || 'CUSTOMER';
       req.headers['x-user-role'] = verifiedRole;
       if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'userRole')) req.body.userRole = verifiedRole;
+      if (req.query && Object.prototype.hasOwnProperty.call(req.query, 'userRole')) req.query.userRole = verifiedRole;
       if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'senderRole')) {
         req.body.senderRole = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'OPERATIONS', 'FINANCE', 'SUPPORT', 'MODERATOR', 'STAFF'].includes(verifiedRole) ? 'MANAGEMENT' : verifiedRole;
       }
