@@ -65,8 +65,11 @@ export function limit(count: number): Constraint { return { kind: "limit", count
 export const serverTimestamp = () => new Date().toISOString();
 export function query(ref: Ref, ...constraints: Constraint[]): Ref { return { ...ref, constraints }; }
 function isPublic(payload: any) {
-  const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.verificationStatus ?? "").toLowerCase();
-  return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true || ["published", "verified", "approved"].includes(status);
+  const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.verificationStatus ?? payload?.productStatus ?? payload?.courseStatus ?? "").toLowerCase();
+  const visibility = String(payload?.visibility ?? "").toLowerCase();
+  return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true ||
+    payload?.isActive === true || payload?.isVerified === true || payload?.isApproved === true ||
+    visibility === "public" || ["published", "active", "verified", "approved"].includes(status);
 }
 function documentSnapshot(row: any) { return { id: row.record_id, exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
 function encodeFilter(value: unknown) { return String(value).replace(/,/g, "\\,"); }
