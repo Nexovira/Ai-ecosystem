@@ -82,12 +82,13 @@ function isPublic(payload: any, collectionPath: string) {
   if (["affiliateOffers", "eligibleOffers"].includes(collectionName)) return status === "ACTIVE" && payload?.isActive !== false;
   return false;
 }
-type DocumentSnapshot = { id: string; ref: Ref; exists: () => boolean; data: () => any };
+type DocumentSnapshot = { id: string; ref: Ref; ownerId: string | null; exists: () => boolean; data: () => any };
 function documentSnapshot(row: any, collectionRef: Ref): DocumentSnapshot {
   const id = row?.record_id ?? "";
   return {
     id,
     ref: { kind: "document", path: collectionRef.path, id },
+    ownerId: row?.owner_id ?? null,
     exists: () => Boolean(row),
     data: () => row?.payload ?? {},
   };
@@ -129,8 +130,9 @@ async function saveRecord(ref: Ref, payload: any, merge: boolean) {
   if (merge) next = { ...(existing.exists() ? existing.data() : {}), ...next };
   const token = getSupabaseAccessToken();
   const decoded = decodeToken(token);
-  const previousOwner = existing.exists() ? (existing.data() as any).owner_id : null;
-  const row = { collection_path: ref.path, record_id: ref.id, owner_id: previousOwner || decoded?.uid || null, is_public: isPublic(next, ref.path), payload: next };
+  const previousOwner = existing.ownerId;
+  const explicitOwner = ref.path === "digitalEntitlements" && typeof next?.userId === "string" ? next.userId : null;
+  const row = { collection_path: ref.path, record_id: ref.id, owner_id: previousOwner || decoded?.uid || explicitOwner, is_public: isPublic(next, ref.path), payload: next };
   const params = new URLSearchParams({ on_conflict: "collection_path,record_id", select: "record_id" });
   const res = await supabaseRequest("/rest/v1/nexovira_records?" + params.toString(), { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(row) });
   if (!res.ok) throw new Error("Supabase save failed (" + res.status + "): " + await res.text());
@@ -158,7 +160,7 @@ export function writeBatch(_db: unknown) {
         let payload = task.payload ?? {};
         const old = await getDoc(task.ref);
         if (task.merge) payload = { ...(old.exists() ? old.data() : {}), ...payload };
-        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id || decoded?.uid || null : decoded?.uid || null, is_public: isPublic(payload, task.ref.path), payload });
+        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.ownerId || decoded?.uid || (task.ref.path === "digitalEntitlements" && typeof payload?.userId === "string" ? payload.userId : null), is_public: isPublic(payload, task.ref.path), payload });
       }
       if (writes.length) {
         const params = new URLSearchParams({ on_conflict: "collection_path,record_id" });
