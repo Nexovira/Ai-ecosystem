@@ -68,7 +68,7 @@ export const Hero: React.FC<HeroProps> = ({ onExplore, onGetStarted }) => {
             <div className="pt-4 border-t border-[#E8EDF2] flex flex-wrap items-center justify-center lg:justify-start gap-y-2 gap-x-6 text-xs text-[#6B7280]">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#0169FA]" />
-                <span>Verified tech experts &amp; services</span>
+                <span>Professional tech services</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#0169FA]" />
@@ -119,7 +119,7 @@ export const Hero: React.FC<HeroProps> = ({ onExplore, onGetStarted }) => {
                       <ShoppingBag className="w-4 h-4 text-[#0169FA]" />
                     </div>
                     <div className="text-xs font-bold text-[#14283F] group-hover:text-[#0169FA] transition-colors">Marketplace</div>
-                    <p className="text-[11px] text-[#6B7280] line-clamp-1">Hardware &amp; Digital</p>
+                    <p className="text-[11px] text-[#6B7280] line-clamp-1">Products &amp; Hardware</p>
                   </div>
 
                   {/* Quadrant 2: Tech Services */}
