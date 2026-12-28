@@ -131,7 +131,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return resAny.categories;
       }
 
-      // Direct Firestore fallback
+      // Direct Supabase fallback
       if (db) {
         const snap = await getDocs(collection(db, 'courseCategories')).catch(() => null);
         if (snap && !snap.empty) {
@@ -183,7 +183,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return resAny.courses;
         }
 
-        // Direct Firestore fallback
+        // Direct Supabase fallback
         if (db) {
           const snap = await getDocs(collection(db, 'courses')).catch(() => null);
           if (snap && !snap.empty) {
