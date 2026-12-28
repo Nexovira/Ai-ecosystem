@@ -5456,22 +5456,20 @@ Respond with a strictly valid JSON object matching this schema:
   });
 
   /**
-   * POST /api/ai/seller/optimize-listing
-   * Seller Product Title & Copy Optimizer
+   * POST /api/ai/management/optimize-product-listing
+   * Management-only marketplace product copy optimizer.
    */
-  app.post('/api/ai/seller/optimize-listing', async (req: Request, res: Response) => {
+  app.post('/api/ai/management/optimize-product-listing', async (req: Request, res: Response) => {
     try {
-      const userId = req.headers['x-user-id'] as string;
-      const role = (req.headers['x-user-role'] as string) || '';
-
-      if (!userId || !isValidIdentifier(userId)) {
-        return res.status(401).json({ success: false, error: 'Authentication required' });
-      }
-
-      const response = await aiEcosystemService.optimizeSellerListing(req.body, { userId, role });
+      const authResult = requireManagementAuth(req, res, 'PRODUCTS_APPROVE');
+      if (!authResult) return;
+      const response = await aiEcosystemService.optimizeSellerListing(req.body, {
+        userId: authResult.userId,
+        role: authResult.userRole,
+      });
       return res.json(response);
     } catch (err: unknown) {
-      console.error('Error in listing optimizer:', err);
+      console.error('Error in management product listing optimizer:', err);
       return res.status(500).json({ success: false, error: 'Listing optimization error' });
     }
   });
