@@ -8,7 +8,7 @@ import {
   updateDoc,
   query,
   where,
-  limit as firestoreLimit,
+  limit as supabaseLimit,
 } from "../lib/supabaseRecords";
 import {
   Wallet,
@@ -42,7 +42,7 @@ export class WalletService {
 
   constructor() {
     this.seedPlatformAccounts();
-    this.initializeFromFirestore().catch(() => {
+    this.initializeFromSupabase().catch(() => {
       // Graceful fallback to server memory store
     });
   }
@@ -97,12 +97,12 @@ export class WalletService {
     this.ledgerByIdempotency.set('genesis_treasury_init', genesisEntryId);
   }
 
-  private async initializeFromFirestore() {
+  private async initializeFromSupabase() {
     if (this.initialized) return;
     this.initialized = true;
 
     try {
-      const wSnap = await getDocs(query(collection(db, 'wallets'), firestoreLimit(250))).catch(() => null);
+      const wSnap = await getDocs(query(collection(db, 'wallets'), supabaseLimit(250))).catch(() => null);
       if (wSnap && !wSnap.empty) {
         wSnap.forEach((d) => {
           const w = d.data() as Wallet;
@@ -111,7 +111,7 @@ export class WalletService {
         });
       }
 
-      const lSnap = await getDocs(query(collection(db, 'walletLedger'), firestoreLimit(500))).catch(() => null);
+      const lSnap = await getDocs(query(collection(db, 'walletLedger'), supabaseLimit(500))).catch(() => null);
       if (lSnap && !lSnap.empty) {
         lSnap.forEach((d) => {
           const entry = d.data() as LedgerEntry;
@@ -122,7 +122,7 @@ export class WalletService {
         });
       }
 
-      const pSnap = await getDocs(query(collection(db, 'walletPayouts'), firestoreLimit(200))).catch(() => null);
+      const pSnap = await getDocs(query(collection(db, 'walletPayouts'), supabaseLimit(200))).catch(() => null);
       if (pSnap && !pSnap.empty) {
         pSnap.forEach((d) => {
           const p = d.data() as WalletPayoutRequest;
@@ -143,7 +143,7 @@ export class WalletService {
     walletType: WalletType,
     ownerName: string
   ): Promise<Wallet> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const lookupKey = `${ownerId}_${walletType}`;
     const existingWalletId = this.walletsByOwnerAndType.get(lookupKey);
@@ -152,13 +152,13 @@ export class WalletService {
       return this.wallets.get(existingWalletId)!;
     }
 
-    // Check if wallet exists in Firestore
+    // Check if wallet exists in Supabase
     try {
       const q = query(
         collection(db, 'wallets'),
         where('ownerId', '==', ownerId),
         where('walletType', '==', walletType),
-        firestoreLimit(1)
+        supabaseLimit(1)
       );
       const snap = await getDocs(q).catch(() => null);
       if (snap && !snap.empty) {
@@ -216,7 +216,7 @@ export class WalletService {
    * Get all wallets owned by a specific user/entity
    */
   public async getWalletsByOwner(ownerId: string): Promise<Wallet[]> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
     const result: Wallet[] = [];
     for (const w of this.wallets.values()) {
       if (w.ownerId === ownerId) {
@@ -242,7 +242,7 @@ export class WalletService {
     idempotencyKey: string;
     metadata?: Record<string, unknown>;
   }): Promise<{ success: boolean; entry?: LedgerEntry; error?: string }> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const {
       walletId,
@@ -375,7 +375,7 @@ export class WalletService {
       this.ledgerByIdempotency.set(idempotencyKey, entryId);
     }
 
-    // Persist to Firestore asynchronously with memory fallback
+    // Persist to Supabase asynchronously with memory fallback
     try {
       await Promise.all([
         setDoc(doc(db, 'walletLedger', entryId), entry).catch(() => null),
@@ -654,7 +654,7 @@ export class WalletService {
       accountName: string;
     };
   }): Promise<{ success: boolean; payout?: WalletPayoutRequest; error?: string }> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const { walletId, beneficiaryUserId, beneficiaryName, destination } = params;
     const requestedAmount = roundMoney(params.amount);
@@ -766,7 +766,7 @@ export class WalletService {
 
     this.payouts.set(payoutId, payout);
 
-    // Persist to Firestore
+    // Persist to Supabase
     try {
       await Promise.all([
         setDoc(doc(db, 'walletPayouts', payoutId), payout).catch(() => null),
@@ -1021,7 +1021,7 @@ export class WalletService {
     limit?: number;
     offset?: number;
   }): Promise<{ entries: LedgerEntry[]; total: number }> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const { walletId, entryType, sourceType, startDate, endDate, limit = 50, offset = 0 } = params;
 
@@ -1061,7 +1061,7 @@ export class WalletService {
     limit?: number;
     offset?: number;
   }): Promise<{ payouts: WalletPayoutRequest[]; total: number }> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const { walletId, userId, status, limit = 50, offset = 0 } = params;
 
@@ -1117,7 +1117,7 @@ export class WalletService {
   // ==========================================
 
   public async reconcileWallet(walletId: string): Promise<WalletReconciliationResult | null> {
-    await this.initializeFromFirestore();
+    await this.initializeFromSupabase();
 
     const wallet = this.wallets.get(walletId);
     if (!wallet) return null;
