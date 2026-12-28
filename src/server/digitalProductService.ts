@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
 } from "../lib/supabaseRecords";
 import { db, auth } from "../lib/supabaseRecords";
 import {
@@ -694,20 +695,16 @@ export class DigitalProductService {
     await this.init();
 
     const product = this.productsCache.get(productId);
-    if (!product) {
-      throw new Error('Target digital product was not found.');
-    }
+    if (!product) throw new Error('Target digital product was not found.');
 
-    // Check if user already has an active entitlement for this product
-    for (const ent of this.entitlementsCache.values()) {
-      if (ent.userId === userId && ent.productId === productId && ent.status === 'ACTIVE') {
-        return ent; // Idempotent return
+    for (const entitlement of this.entitlementsCache.values()) {
+      if (entitlement.userId === userId && entitlement.productId === productId && entitlement.status === 'ACTIVE') {
+        return entitlement;
       }
     }
 
     const now = new Date().toISOString();
-    const entitlementId = `ent-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
+    const entitlementId = ('ent-' + orderId + '-' + productId).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 240);
     const entitlement: DigitalEntitlement = {
       id: entitlementId,
       entitlementId,
@@ -728,24 +725,16 @@ export class DigitalProductService {
       externalFileUrl: product.externalFileUrl,
       grantedAt: now,
     };
+    const updatedProduct = { ...product, salesCount: (product.salesCount || 0) + 1, updatedAt: now };
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'digitalEntitlements', entitlementId), entitlement);
+    batch.update(doc(db, 'digitalProducts', productId), { salesCount: updatedProduct.salesCount, updatedAt: now });
+    await batch.commit();
 
     this.entitlementsCache.set(entitlementId, entitlement);
+    this.productsCache.set(productId, updatedProduct);
 
-    // Increment sales count on product
-    product.salesCount = (product.salesCount || 0) + 1;
-
-    if (db) {
-      try {
-        await setDoc(doc(db, 'digitalEntitlements', entitlementId), entitlement).catch(() => null);
-        await updateDoc(doc(db, 'digitalProducts', productId), {
-          salesCount: product.salesCount,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
-    // Dispatch notification to buyer
     notificationService.dispatch({
       recipientUserId: userId,
       type: 'ORDER_CONFIRMED',
@@ -759,7 +748,6 @@ export class DigitalProductService {
       idempotencyKey: `ent_grant_${entitlementId}`,
     }).catch(() => {});
 
-    // Notify creator
     notificationService.dispatch({
       recipientUserId: product.creatorId,
       type: 'SELLER_PAYMENT_RECEIVED',
