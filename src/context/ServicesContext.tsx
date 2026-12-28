@@ -386,96 +386,15 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             body: JSON.stringify({ ...data, userId: user.uid }),
           }
         );
-
-        if (res.data?.success) {
+        if (res.success && res.data?.success) {
           return {
             success: true,
             message: res.data.message || 'Your specialist application has been submitted and is pending review by management.',
           };
         }
-
-        // Direct authoritative Supabase fallback if API is unreachable (e.g. Vercel rewrite or proxy issue)
-        if (db) {
-          const now = new Date().toISOString();
-          const applicationId = `app-exp-${user.uid}`;
-          const roleAppId = `roleapp_${user.uid}_expert`;
-          const expertId = `exp-${user.uid.slice(0, 10)}`;
-
-          const expertAppData = {
-            applicationId,
-            userId: user.uid,
-            fullName: (data.fullName || user.displayName || 'Specialist').trim(),
-            email: (data.email || user.email || '').trim(),
-            professionalTitle: (data.professionalTitle || 'Ecosystem Specialist').trim(),
-            bio: (data.bio || '').trim(),
-            skills: data.skills || [],
-            serviceCategories: data.serviceCategories || [],
-            yearsOfExperience: Number(data.yearsOfExperience) || 1,
-            portfolioLinks: data.portfolioLinks || [],
-            location: data.location || 'Remote',
-            languages: data.languages || ['English'],
-            status: 'PENDING_REVIEW',
-            submittedAt: now,
-            updatedAt: now,
-          };
-
-          const roleAppData = {
-            applicationId: roleAppId,
-            userId: user.uid,
-            userEmail: expertAppData.email,
-            userName: expertAppData.fullName,
-            currentRole: 'CUSTOMER',
-            targetRole: 'EXPERT',
-            status: 'PENDING_REVIEW',
-            reason: expertAppData.bio,
-            skills: expertAppData.skills,
-            portfolioUrl: (data.portfolioLinks && data.portfolioLinks[0]?.url) || '',
-            professionalTitle: expertAppData.professionalTitle,
-            location: expertAppData.location,
-            yearsOfExperience: expertAppData.yearsOfExperience,
-            serviceCategories: expertAppData.serviceCategories,
-            createdAt: now,
-            updatedAt: now,
-          };
-
-          await setDoc(doc(db, 'expertApplications', applicationId), expertAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'expertApplications', user.uid), expertAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'roleApplications', roleAppId), roleAppData, { merge: true }).catch(() => null);
-          await setDoc(doc(db, 'users', user.uid), {
-            pendingRole: 'EXPERT',
-            roleApplicationId: roleAppId,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-
-          await setDoc(doc(db, 'experts', expertId), {
-            expertId,
-            userId: user.uid,
-            fullName: expertAppData.fullName,
-            professionalTitle: expertAppData.professionalTitle,
-            bio: expertAppData.bio,
-            skills: expertAppData.skills,
-            serviceCategories: expertAppData.serviceCategories,
-            yearsOfExperience: expertAppData.yearsOfExperience,
-            portfolioLinks: expertAppData.portfolioLinks,
-            location: expertAppData.location,
-            availabilityStatus: 'AVAILABLE',
-            profileVisibility: 'HIDDEN',
-            verificationStatus: 'PENDING',
-            completedProjectsCount: 0,
-            rating: 5.0,
-            createdAt: now,
-            updatedAt: now,
-          }, { merge: true }).catch(() => null);
-
-          return {
-            success: true,
-            message: 'Your specialist application has been recorded and is pending review by management.',
-          };
-        }
-
         return {
           success: false,
-          error: res.error || 'Failed to submit specialist application.',
+          error: res.data?.error || res.error || 'Failed to submit specialist application.',
         };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
