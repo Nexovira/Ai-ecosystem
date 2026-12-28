@@ -1,4 +1,4 @@
-import { db } from '../lib/firebase';
+import { db } from "../lib/supabaseRecords";
 import {
   collection,
   doc,
@@ -9,7 +9,7 @@ import {
   query,
   where,
   limit as firestoreLimit,
-} from 'firebase/firestore';
+} from "../lib/supabaseRecords";
 import {
   Wallet,
   WalletType,
