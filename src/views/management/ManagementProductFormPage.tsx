@@ -56,16 +56,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
   // Form State
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [category, setCategory] = useState('Electronics');
+  const [category, setCategory] = useState('');
   const [subcategory, setSubcategory] = useState('');
   const [brand, setBrand] = useState('');
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState<number | ''>('');
   const [currency, setCurrency] = useState('NGN');
   const [discountPrice, setDiscountPrice] = useState<number | ''>('');
-  const [stockQuantity, setStockQuantity] = useState<number | ''>(10);
-  const [availabilityStatus, setAvailabilityStatus] = useState<ProductAvailability>('IN_STOCK');
-  const [productStatus, setProductStatus] = useState<ProductStatus>('PUBLISHED');
+  const [stockQuantity, setStockQuantity] = useState<number | ''>('');
+  const [availabilityStatus, setAvailabilityStatus] = useState<ProductAvailability>('OUT_OF_STOCK');
+  const [productStatus, setProductStatus] = useState<ProductStatus>('DRAFT');
   const [shortDescription, setShortDescription] = useState('');
   const [fullDescription, setFullDescription] = useState('');
 
@@ -401,16 +401,16 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
       slug: slug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       category,
       subcategory: subcategory.trim() || undefined,
-      brand: brand.trim() || 'Nexovira Direct',
+      brand: brand.trim(),
       sku: sku.trim().toUpperCase(),
       price: Number(price),
       currency,
       discountPrice: discountPrice !== '' ? Number(discountPrice) : undefined,
-      stockQuantity: Number(stockQuantity),
-      availabilityStatus,
+      stockQuantity: stockQuantity === '' ? 0 : Number(stockQuantity),
+      availabilityStatus: stockQuantity === '' || Number(stockQuantity) <= 0 ? 'OUT_OF_STOCK' : availabilityStatus,
       productStatus,
-      shortDescription: shortDescription.trim() || name.trim(),
-      fullDescription: fullDescription.trim() || shortDescription.trim(),
+      shortDescription: shortDescription.trim(),
+      fullDescription: fullDescription.trim(),
       productImages: formattedImages,
       specifications: formattedSpecs,
       variants: formattedVariants,
