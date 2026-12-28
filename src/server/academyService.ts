@@ -10,8 +10,8 @@ import {
 } from '../types/academy';
 import { INITIAL_COURSES, INITIAL_COURSE_CATEGORIES } from '../data/academyCatalog';
 import { paymentGateway } from './payment/PaymentGateway';
-import { db } from '../lib/firebase';
-import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { db } from "../lib/supabaseRecords";
+import { collection, getDocs, doc, setDoc, deleteDoc } from "../lib/supabaseRecords";
 import { affiliateService } from './affiliateService';
 import { notificationService } from './notificationService';
 import { sanitizeFirestoreData } from '../utils/productNormalization';
