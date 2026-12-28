@@ -290,14 +290,15 @@ export async function createApp(): Promise<express.Express> {
         return res.status(400).json({ success: false, error: 'Transaction reference is required.' });
       }
 
+      const verifiedUserId = req.headers['x-user-id'] as string;
+      if (!verifiedUserId) return res.status(401).json({ success: false, error: 'A verified session is required to verify this payment.' });
       const serviceSecret = getSupabaseServerSecret();
       if (!serviceSecret) {
         return res.status(503).json({ success: false, error: 'Payment fulfilment is not configured: add SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY to the Vercel server environment.' });
       }
-      if (!process.env.PAYSTACK_SECRET_KEY) {
+      if (!process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET_KEY.includes('placeholder')) {
         return res.status(503).json({ success: false, error: 'Paystack verification is not configured: add PAYSTACK_SECRET_KEY to the Vercel server environment.' });
       }
-      const verifiedUserId = req.headers['x-user-id'] as string;
       const verifyResult = await withSupabaseRequestToken(
         serviceSecret,
         () => commerceService.verifyPaymentAndFulfill(reference, orderId, verifiedUserId)
