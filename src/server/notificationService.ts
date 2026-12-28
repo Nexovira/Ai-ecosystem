@@ -8,7 +8,7 @@ import {
   updateDoc,
   query,
   where,
-  limit as firestoreLimit,
+  limit as supabaseLimit,
 } from "../lib/supabaseRecords";
 import {
   NotificationRecord,
@@ -27,18 +27,18 @@ class NotificationService {
   private initialized: boolean = false;
 
   constructor() {
-    this.initializeFromFirestore().catch(() => {
+    this.initializeFromSupabase().catch(() => {
       // In-memory cache handles notifications safely
     });
   }
 
-  private async initializeFromFirestore() {
+  private async initializeFromSupabase() {
     if (this.initialized) return;
     this.initialized = true;
 
     try {
       const snap = await getDocs(
-        query(collection(db, 'notifications'), firestoreLimit(200))
+        query(collection(db, 'notifications'), supabaseLimit(200))
       ).catch(() => null);
       if (snap && !snap.empty) {
         snap.forEach((d) => {
@@ -239,7 +239,7 @@ class NotificationService {
 
     this.notificationsCache.set(id, record);
 
-    // Save to Firestore if authenticated (retained in-memory if unauthenticated or offline)
+    // Save to Supabase if authenticated (retained in-memory if unauthenticated or offline)
     if (db) {
       try {
         const docRef = doc(db, 'notifications', id);
@@ -393,7 +393,7 @@ class NotificationService {
         this.notificationsCache.set(id, item);
         updatedCount++;
 
-        // Update in firestore if authenticated
+        // Update in supabase if authenticated
         if (db) {
           updateDoc(doc(db, 'notifications', id), {
             readStatus: 'READ',
