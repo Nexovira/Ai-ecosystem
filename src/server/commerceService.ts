@@ -927,55 +927,51 @@ export class CommerceService {
     productId: string,
     actorId: string
   ): Promise<{ success: boolean; mode: 'DELETED' | 'ARCHIVED'; message: string }> {
+    const product = await this.getProductById(productId);
+    if (!product) throw new Error('Product not found.');
     const orders = await this.getAllOrdersForManagement();
-    const isReferencedInOrders = orders.some((o) =>
-      o.items && o.items.some((item) => item.productId === productId)
+    const isReferencedInOrders = orders.some((order) =>
+      order.items?.some((item) => item.productId === productId)
     );
+    const now = new Date().toISOString();
 
-    this.deletedProductIds.add(productId);
+    if (isReferencedInOrders) {
+      await updateDoc(doc(db, 'products', productId), {
+        productStatus: 'ARCHIVED',
+        availabilityStatus: 'UNAVAILABLE',
+        isApproved: false,
+        updatedAt: now,
+        updatedBy: actorId,
+      });
+      await antiResurrectionService.recordTombstone(
+        'product',
+        productId,
+        actorId,
+        'ARCHIVED',
+        'Archived due to historical orders'
+      );
+      this.deletedProductIds.add(productId);
+      return {
+        success: true,
+        mode: 'ARCHIVED',
+        message: 'Product has recorded customer orders. Safely archived and hidden from the public storefront.',
+      };
+    }
 
-    // Persist permanent anti-resurrection tombstone
+    await deleteDoc(doc(db, 'products', productId));
     await antiResurrectionService.recordTombstone(
       'product',
       productId,
       actorId,
-      isReferencedInOrders ? 'ARCHIVED' : 'DELETED',
-      isReferencedInOrders ? 'Archived due to historical orders' : 'Permanently removed by administrator'
+      'DELETED',
+      'Permanently removed by administrator'
     );
-
-    if (isReferencedInOrders) {
-      // Soft-archive to preserve past orders and customer receipts
-      try {
-        await updateDoc(doc(db, 'products', productId), {
-          productStatus: 'ARCHIVED',
-          availabilityStatus: 'UNAVAILABLE',
-          isApproved: false,
-          updatedAt: new Date().toISOString(),
-          updatedBy: actorId,
-        }).catch(() => null);
-      } catch (err) {
-        console.warn('Supabase product archival notice:', err);
-      }
-
-      return {
-        success: true,
-        mode: 'ARCHIVED',
-        message: 'Product has recorded customer orders. Safely archived and hidden from public storefront and catalog.',
-      };
-    } else {
-      // Permanent removal from Supabase
-      try {
-        await deleteDoc(doc(db, 'products', productId)).catch(() => null);
-      } catch (err) {
-        console.warn('Supabase product delete notice:', err);
-      }
-
-      return {
-        success: true,
-        mode: 'DELETED',
-        message: 'Product permanently removed from the catalog.',
-      };
-    }
+    this.deletedProductIds.add(productId);
+    return {
+      success: true,
+      mode: 'DELETED',
+      message: 'Product permanently removed from the catalog.',
+    };
   }
 
   /**
@@ -999,13 +995,10 @@ export class CommerceService {
       updatedAt: new Date().toISOString(),
     };
 
-    try {
-      const sanitized = sanitizeSupabaseData(updated);
-      await setDoc(doc(db, 'products', productId), sanitized, { merge: true }).catch(() => null);
-    } catch {
-      // Memory state updated authoritatively
+    if (productStatus === 'PUBLISHED' && !isApproved) {
+      throw new Error('A product must be approved before it can be published.');
     }
-
+    await setDoc(doc(db, 'products', productId), sanitizeSupabaseData(updated), { merge: true });
     return updated;
   }
 
