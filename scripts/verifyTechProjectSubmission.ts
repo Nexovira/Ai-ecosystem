@@ -2,13 +2,13 @@ import { db } from "../src/lib/supabaseRecords";
 import { doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from "../src/lib/supabaseRecords";
 import { servicesService } from '../src/server/servicesService';
 import { ServiceRequestSubmissionPayload } from '../src/types/services';
-import SupabaseConfig from '../Supabase-applet-config.json';
+import { SUPABASE_URL } from '../src/lib/supabaseRecords';
 
 async function runTechProjectAudit() {
   console.log('================================================================');
   console.log('NEXOVIRA TECH PROJECT SUBMISSION PRODUCTION VERIFICATION');
-  console.log(`Target Project: ${SupabaseConfig.projectId}`);
-  console.log(`Target Database: ${SupabaseConfig.SupabaseDatabaseId}`);
+  console.log(`Target Project: ${SUPABASE_URL}`);
+  console.log(`Target Database: ${'nexovira_records'}`);
   console.log('================================================================');
 
   let passed = 0;
