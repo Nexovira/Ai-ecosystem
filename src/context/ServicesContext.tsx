@@ -145,6 +145,7 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           snap.forEach((d) => list.push(d.data() as ServiceCategory));
           list.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
           setCategories(list);
+          return;
         }
       }
       setCategories([]);
@@ -158,11 +159,13 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             snap.forEach((d) => list.push(d.data() as ServiceCategory));
             list.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
             setCategories(list);
+            return;
           }
         } catch {
           // ignore
         }
       }
+      setCategories([]);
     } finally {
       setLoadingCategories(false);
     }
