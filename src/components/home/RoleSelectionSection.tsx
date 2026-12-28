@@ -40,7 +40,7 @@ export const RoleSelectionSection: React.FC = () => {
       icon: Users,
       gradient: 'from-[#08B3F8] to-[#028BFA]',
       features: [
-        'Curated marketplace hardware & digital orders',
+        'Physical marketplace orders & tracking',
         'Request custom software & engineering projects',
         'Enroll in hands-on practical academy courses',
         'Direct order tracking & digital resource library',
