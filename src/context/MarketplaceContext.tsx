@@ -21,7 +21,7 @@ import {
 } from '../types/marketplace';
 import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { safeApiFetch } from '../lib/apiClient';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 
 interface MarketplaceContextType {
   products: Product[];
@@ -126,7 +126,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
         // Continue safely
       }
 
-      // 2. Fetch published physical products from Firestore authoritative source
+      // 2. Fetch published physical products from Supabase authoritative source
       const productsCol = collection(db, 'products');
       const prodSnap = await getDocs(query(productsCol, where('productStatus', '==', 'PUBLISHED')));
 
@@ -146,7 +146,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
         });
       }
 
-      // If no published products exist yet in Firestore, load standard initial hardware catalog
+      // If no published products exist yet in Supabase, load standard initial hardware catalog
       if (loadedProducts.length === 0) {
         INITIAL_PRODUCTS.forEach((p) => {
           if (!tombstoneIds.has(p.productId)) {
@@ -157,7 +157,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
       setProducts(loadedProducts);
 
-      // 3. Categories from Firestore authoritative source (Physical Hardware Only)
+      // 3. Categories from Supabase authoritative source (Physical Hardware Only)
       const catCol = collection(db, 'categories');
       const catSnap = await getDocs(catCol);
       const loadedCats: Category[] = [];
@@ -214,13 +214,13 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           order: data.order ?? 99,
         };
 
-        // 1. Authoritative direct Firestore write
+        // 1. Authoritative direct Supabase write
         if (db) {
           try {
-            await setDoc(doc(db, 'categories', catId), sanitizeFirestoreData(fullCat), { merge: true });
+            await setDoc(doc(db, 'categories', catId), sanitizeSupabaseData(fullCat), { merge: true });
             await deleteDoc(doc(db, 'tombstones', `product_category_${catId}`)).catch(() => {});
           } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Firestore category write warning:', fsErr);
+            console.warn('[MarketplaceContext] Direct Supabase category write warning:', fsErr);
           }
         }
 
@@ -252,13 +252,13 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const updateCategory = useCallback(
     async (categoryId: string, updates: Partial<Category>) => {
       try {
-        // 1. Authoritative direct Firestore write
+        // 1. Authoritative direct Supabase write
         if (db) {
           try {
-            await setDoc(doc(db, 'categories', categoryId), sanitizeFirestoreData(updates), { merge: true });
+            await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(updates), { merge: true });
             await deleteDoc(doc(db, 'tombstones', `product_category_${categoryId}`)).catch(() => {});
           } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Firestore category update warning:', fsErr);
+            console.warn('[MarketplaceContext] Direct Supabase category update warning:', fsErr);
           }
         }
 
@@ -287,7 +287,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const deleteCategory = useCallback(
     async (categoryId: string) => {
       try {
-        // 1. Authoritative direct Firestore deletion & tombstone
+        // 1. Authoritative direct Supabase deletion & tombstone
         if (db) {
           try {
             await deleteDoc(doc(db, 'categories', categoryId)).catch(() => {});
@@ -298,7 +298,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
               deletedBy: user?.email || 'admin',
             }).catch(() => {});
           } catch (fsErr) {
-            console.warn('[MarketplaceContext] Direct Firestore category delete warning:', fsErr);
+            console.warn('[MarketplaceContext] Direct Supabase category delete warning:', fsErr);
           }
         }
 
@@ -329,7 +329,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [user, profile, refreshCatalog]
   );
 
-  // Sync cart from Firestore for authenticated user
+  // Sync cart from Supabase for authenticated user
   useEffect(() => {
     if (user && user.uid) {
       const currentUid = user.uid;
@@ -343,14 +343,14 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
             setCart(dbCart);
           }
         } catch (err) {
-          console.warn('Could not read user cart from Firestore:', err);
+          console.warn('Could not read user cart from Supabase:', err);
         }
       }
       syncUserCart();
     }
   }, [user]);
 
-  // Sync wishlist from Firestore for authenticated user
+  // Sync wishlist from Supabase for authenticated user
   useEffect(() => {
     if (user && user.uid) {
       const currentUid = user.uid;
@@ -364,7 +364,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
             setWishlist(dbWishlist);
           }
         } catch (err) {
-          console.warn('Could not read user wishlist from Firestore:', err);
+          console.warn('Could not read user wishlist from Supabase:', err);
         }
       }
       syncUserWishlist();
@@ -445,7 +445,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
           updated = [newItem, ...prev];
         }
 
-        // Sync to Firestore if authenticated
+        // Sync to Supabase if authenticated
         if (user) {
           const cartDocRef = doc(db, 'users', user.uid, 'cart', itemId);
           setDoc(cartDocRef, {
@@ -519,7 +519,7 @@ export const MarketplaceProvider: React.FC<{ children: React.ReactNode }> = ({ c
         const exists = prev.includes(productId);
         const updated = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
 
-        // Sync to Firestore
+        // Sync to Supabase
         const wishDocRef = doc(db, 'users', user.uid, 'wishlist', productId);
         if (exists) {
           deleteDoc(wishDocRef).catch((err) => console.warn('Wishlist removal warning:', err));
