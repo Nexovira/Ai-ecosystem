@@ -25,9 +25,11 @@ interface AuthContextType {
   reloadCurrentUser: () => Promise<boolean>;
   updateUserProfileData: (data: { fullName?: string; phoneNumber?: string; photoURL?: string }) => Promise<{ success: boolean; error?: string }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  updatePasswordAfterRecovery: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
 }
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const redirectUrl = "https://nexovira.name.ng/verify-email";
+const resetRedirectUrl = "https://nexovira.name.ng/reset-password";
 const roleMap: Record<string, UserRole> = {
   super_admin: "SUPER_ADMIN", platform_admin: "ADMIN", content_manager: "CONTENT_MANAGER",
   catalog_manager: "OPERATIONS", academy_manager: "OPERATIONS", finance_manager: "FINANCE",
@@ -99,6 +101,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally { setLoading(false); setAuthReady(true); }
   }, []);
   useEffect(() => {
+    const refreshTimer = window.setInterval(() => {
+      const session = getSupabaseSession();
+      if (session?.expires_at && session.expires_at * 1000 <= Date.now() + 120000) {
+        void refreshSessionIfNeeded(session).catch((error) => {
+          console.warn("Supabase session refresh failed:", error);
+          setSupabaseSession(null); setUser(null); setProfile(null);
+        });
+      }
+    }, 60000);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const accessToken = hash.get("access_token");
     const refreshToken = hash.get("refresh_token");
@@ -110,7 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void syncSession();
     const onStorage = (event: StorageEvent) => { if (event.key === "nexovira_supabase_session") void syncSession(); };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => { window.removeEventListener("storage", onStorage); window.clearInterval(refreshTimer); };
   }, [syncSession]);
 
   const registerUser: AuthContextType["registerUser"] = async (email, password, fullName, phoneNumber, selectedRole = "CUSTOMER") => {
@@ -164,7 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     finally { setSupabaseSession(null); setUser(null); setProfile(null); setLoading(false); }
   };
   const sendResetInstructions = async (email: string) => {
-    try { await supabaseRequest("/auth/v1/recover?redirect_to=" + encodeURIComponent(redirectUrl), { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) }, null); } catch { /* non-enumerating response */ }
+    try { await supabaseRequest("/auth/v1/recover?redirect_to=" + encodeURIComponent(resetRedirectUrl), { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) }, null); } catch { /* non-enumerating response */ }
     return { success: true, message: "If an account exists for this email, you'll receive instructions to reset your password." };
   };
   const resendVerificationEmail = async () => {
@@ -229,6 +240,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true };
     } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Password update failed." }; }
   };
+  const updatePasswordAfterRecovery: AuthContextType["updatePasswordAfterRecovery"] = async (newPassword) => {
+    const session = getSupabaseSession();
+    if (!session?.access_token) return { success: false, error: "The password reset link is invalid or expired. Request a new link." };
+    if (newPassword.length < 8) return { success: false, error: "Password must contain at least 8 characters." };
+    try {
+      await parseResponse(await supabaseRequest("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: newPassword }) }, session.access_token));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : "Password reset failed." };
+    }
+  };
   const selectRole: AuthContextType["selectRole"] = async (targetRole, details) => {
     if (!user || !profile) return { success: false, error: "You must be signed in." };
     if (targetRole === "CUSTOMER") {
@@ -246,7 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, status: "PENDING_REVIEW", message: "Your application has been submitted for review." };
     } catch (error) { return { success: false, error: error instanceof Error ? error.message : "Role application failed." }; }
   };
-  return <AuthContext.Provider value={{ user, profile, loading, authReady, registerUser, selectRole, signInUser, signInWithGoogle, signOutUser, sendResetInstructions, resendVerificationEmail, verifyEmailWithActionCode, reloadCurrentUser, updateUserProfileData, changePassword }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, profile, loading, authReady, registerUser, selectRole, signInUser, signInWithGoogle, signOutUser, sendResetInstructions, resendVerificationEmail, verifyEmailWithActionCode, reloadCurrentUser, updateUserProfileData, changePassword, updatePasswordAfterRecovery }}>{children}</AuthContext.Provider>;
 };
 export const useAuth = () => {
   const context = useContext(AuthContext);
