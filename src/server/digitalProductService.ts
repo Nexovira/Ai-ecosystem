@@ -348,8 +348,18 @@ export class DigitalProductService {
     if (!input.description || input.description.trim().length < 20) {
       throw new Error('Detailed description must be at least 20 characters long.');
     }
-    if (!input.fileMetadata?.fileName || !input.fileMetadata.fileType || !input.fileMetadata.mimeType || !input.fileMetadata.version || !Number.isFinite(Number(input.fileMetadata.fileSize)) || Number(input.fileMetadata.fileSize) <= 0) {
-      throw new Error('Provide the actual file name, size, type, MIME type and version before saving.');
+    const readerUrl = String(input.externalReadingUrl || input.publuuUrl || '').trim();
+    const directFileUrl = String(input.externalFileUrl || '').trim();
+    const hasExternalAccess = Boolean(readerUrl || directFileUrl);
+    if (!hasExternalAccess && (!input.fileMetadata?.fileName || !input.fileMetadata.fileType || !input.fileMetadata.mimeType || !input.fileMetadata.version || !Number.isFinite(Number(input.fileMetadata.fileSize)) || Number(input.fileMetadata.fileSize) <= 0)) {
+      throw new Error('Provide a real reader URL or upload a file with complete metadata before saving.');
+    }
+    for (const accessUrl of [readerUrl, directFileUrl].filter(Boolean)) {
+      try {
+        if (new URL(accessUrl).protocol !== 'https:') throw new Error('HTTPS is required.');
+      } catch {
+        throw new Error('Reader and file access URLs must be valid HTTPS URLs.');
+      }
     }
 
     if (creatorRole !== 'MANAGEMENT') {
@@ -380,9 +390,6 @@ export class DigitalProductService {
       if (parsedCover.protocol !== 'https:') throw new Error('Cover image URL must use HTTPS.');
     } catch {
       throw new Error('Enter a valid HTTPS cover image URL.');
-    }
-    if (!Number.isFinite(Number(input.fileMetadata.fileSize)) || Number(input.fileMetadata.fileSize) <= 0) {
-      throw new Error('Enter the actual digital file size before saving.');
     }
 
     const now = new Date().toISOString();
