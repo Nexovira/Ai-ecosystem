@@ -352,8 +352,8 @@ export class DigitalProductService {
     if (!input.description || input.description.trim().length < 20) {
       throw new Error('Detailed description must be at least 20 characters long.');
     }
-    if (!input.fileMetadata || !input.fileMetadata.fileName) {
-      throw new Error('Valid digital file metadata is required.');
+    if (!input.fileMetadata?.fileName || !input.fileMetadata.fileType || !input.fileMetadata.mimeType || !input.fileMetadata.version || !Number.isFinite(Number(input.fileMetadata.fileSize)) || Number(input.fileMetadata.fileSize) <= 0) {
+      throw new Error('Provide the actual file name, size, type, MIME type and version before saving.');
     }
 
     if (creatorRole !== 'MANAGEMENT') {
@@ -390,7 +390,7 @@ export class DigitalProductService {
     const productId = `dp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const slug = generateSlug(input.title);
 
-    // Initial status: Management creator publishes directly, sellers enter PENDING_REVIEW
+    // New admin-created publications remain drafts unless publishing is explicitly requested.
     const initialStatus: DigitalProductStatus = input.status === 'PUBLISHED' ? 'PUBLISHED' : (input.status === 'UNPUBLISHED' ? 'UNPUBLISHED' : 'DRAFT');
 
     const product: DigitalProduct = {
@@ -417,16 +417,16 @@ export class DigitalProductService {
         previewType: input.previewInfo?.previewType || 'EXCERPT',
         excerptText: input.previewInfo?.excerptText ? sanitizeText(input.previewInfo.excerptText) : undefined,
         previewImages: input.previewInfo?.previewImages || [],
-        previewPageCount: input.previewInfo?.previewPageCount || 5,
+        previewPageCount: input.previewInfo?.previewPageCount,
       },
       fileMetadata: {
         fileName: sanitizeText(input.fileMetadata.fileName),
-        fileSize: input.fileMetadata.fileSize || 5000000,
-        fileType: input.fileMetadata.fileType || 'pdf',
-        mimeType: input.fileMetadata.mimeType || 'application/pdf',
-        pageCount: input.fileMetadata.pageCount || 50,
-        version: input.fileMetadata.version || '1.0',
-        checksum: input.fileMetadata.checksum || `sha256:${Math.random().toString(36).substring(2, 18)}`,
+        fileSize: Number(input.fileMetadata.fileSize),
+        fileType: input.fileMetadata.fileType,
+        mimeType: input.fileMetadata.mimeType,
+        pageCount: input.fileMetadata.pageCount,
+        version: input.fileMetadata.version,
+        checksum: input.fileMetadata.checksum,
       },
       storagePath: input.storagePath || '',
       externalFileUrl: input.externalFileUrl ? input.externalFileUrl.trim() : undefined,
@@ -434,7 +434,7 @@ export class DigitalProductService {
       publuuUrl: input.publuuUrl?.trim() || input.externalReadingUrl?.trim(),
       downloadLimit: input.downloadLimit !== undefined ? input.downloadLimit : -1,
       affiliateEligible: Boolean(input.affiliateEligible),
-      commissionRate: input.commissionRate || 10,
+      commissionRate: input.affiliateEligible ? Number(input.commissionRate ?? 0) : 0,
       salesCount: 0,
       rating: 0,
       reviewCount: 0,
