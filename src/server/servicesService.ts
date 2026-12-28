@@ -280,12 +280,7 @@ class ServicesService {
       // Use cache
     }
 
-    if (this.categoriesCache.length === 0) {
-      this.categoriesCache = INITIAL_SERVICE_CATEGORIES.filter(
-        (c) => !antiResurrectionService.isTombstoned('service_category', c.id)
-      );
-    }
-
+    // Empty Firestore means no published/admin-created categories. Never resurrect catalogue defaults.
     if (includeInactive) {
       return [...this.categoriesCache].sort((a, b) => a.displayOrder - b.displayOrder);
     }
