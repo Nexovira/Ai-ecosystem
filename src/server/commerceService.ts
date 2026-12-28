@@ -418,6 +418,18 @@ export class CommerceService {
         error: 'Order associated with this payment reference was not found.',
       };
     }
+    if (!order.paymentReference || order.paymentReference !== reference) {
+      return {
+        success: false,
+        paymentStatus: order.paymentStatus,
+        orderStatus: order.orderStatus,
+        orderId: order.orderId,
+        orderReference: order.orderReference,
+        amount: order.total,
+        currency: order.currency,
+        error: 'Payment reference does not match this order.',
+      };
+    }
     if (requestingUserId && order.customerId !== requestingUserId) {
       return {
         success: false,
