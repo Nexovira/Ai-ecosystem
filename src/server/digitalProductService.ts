@@ -356,22 +356,42 @@ export class DigitalProductService {
       throw new Error('Valid digital file metadata is required.');
     }
 
-    const price = Math.max(0, Math.round(Number(input.price) || 0));
-    const isFree = price === 0;
+    if (creatorRole !== 'MANAGEMENT') {
+      throw new Error('Digital products can only be created by Nexovira administrators.');
+    }
+    const requestedPrice = Number(input.price);
+    const isFree = input.isFree === true;
+    if (!isFree && (!Number.isFinite(requestedPrice) || requestedPrice <= 0)) {
+      throw new Error('Set a valid sale price before creating a paid digital product, or explicitly mark it as free.');
+    }
+    if (isFree && requestedPrice > 0) {
+      throw new Error('A free digital product cannot also have a sale price.');
+    }
+    const price = isFree ? 0 : Math.round(requestedPrice);
 
-    // Resolve Category
+    // A real category is required; never invent a fallback category.
     const category = await this.getCategoryBySlug(input.categorySlug);
-    const categoryId = category?.id || 'cat-tech-cloud';
-    const categorySlug = category?.slug || 'cloud-systems';
-    const categoryName = category?.name || 'Technology';
+    if (!category || !category.isActive) {
+      throw new Error('Select an active digital product category before saving.');
+    }
+    const coverImage = String(input.coverImage || '').trim();
+    if (!coverImage) throw new Error('Add a cover image URL before saving the digital product.');
+    try {
+      const parsedCover = new URL(coverImage);
+      if (parsedCover.protocol !== 'https:') throw new Error('Cover image URL must use HTTPS.');
+    } catch {
+      throw new Error('Enter a valid HTTPS cover image URL.');
+    }
+    if (!Number.isFinite(Number(input.fileMetadata.fileSize)) || Number(input.fileMetadata.fileSize) <= 0) {
+      throw new Error('Enter the actual digital file size before saving.');
+    }
 
     const now = new Date().toISOString();
     const productId = `dp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const slug = generateSlug(input.title);
 
     // Initial status: Management creator publishes directly, sellers enter PENDING_REVIEW
-    const initialStatus: DigitalProductStatus =
-      creatorRole === 'MANAGEMENT' ? 'PUBLISHED' : 'PENDING_REVIEW';
+    const initialStatus: DigitalProductStatus = input.status === 'PUBLISHED' ? 'PUBLISHED' : (input.status === 'UNPUBLISHED' ? 'UNPUBLISHED' : 'DRAFT');
 
     const product: DigitalProduct = {
       id: productId,
@@ -383,18 +403,16 @@ export class DigitalProductService {
       creatorId,
       creatorName: sanitizeText(creatorName || 'Authorized Creator'),
       creatorRole,
-      category: categoryId,
-      categorySlug,
-      categoryName,
+      category: category.id,
+      categorySlug: category.slug,
+      categoryName: category.name,
       price,
       currency: input.currency || 'NGN',
       isFree,
       productType: input.productType,
       status: initialStatus,
-      visibility: 'PUBLIC',
-      coverImage:
-        input.coverImage ||
-        'https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=800&auto=format&fit=crop',
+      visibility: input.visibility || (input.status === 'PUBLISHED' ? 'PUBLIC' : 'PRIVATE'),
+      coverImage,
       previewInfo: {
         previewType: input.previewInfo?.previewType || 'EXCERPT',
         excerptText: input.previewInfo?.excerptText ? sanitizeText(input.previewInfo.excerptText) : undefined,
@@ -410,7 +428,7 @@ export class DigitalProductService {
         version: input.fileMetadata.version || '1.0',
         checksum: input.fileMetadata.checksum || `sha256:${Math.random().toString(36).substring(2, 18)}`,
       },
-      storagePath: input.storagePath || `protected/digital-products/${productId}/${input.fileMetadata.fileName}`,
+      storagePath: input.storagePath || '',
       externalFileUrl: input.externalFileUrl ? input.externalFileUrl.trim() : undefined,
       externalReadingUrl: input.externalReadingUrl?.trim() || input.publuuUrl?.trim(),
       publuuUrl: input.publuuUrl?.trim() || input.externalReadingUrl?.trim(),
@@ -418,24 +436,16 @@ export class DigitalProductService {
       affiliateEligible: Boolean(input.affiliateEligible),
       commissionRate: input.commissionRate || 10,
       salesCount: 0,
-      rating: 5.0,
+      rating: 0,
       reviewCount: 0,
       createdAt: now,
       updatedAt: now,
       publishedAt: initialStatus === 'PUBLISHED' ? now : undefined,
     };
 
+    await setDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(product));
+    await antiResurrectionService.removeTombstone('digital_product', productId);
     this.productsCache.set(productId, product);
-
-    if (db) {
-      try {
-        await setDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(product)).catch(() => null);
-        await antiResurrectionService.removeTombstone('digital_product', productId).catch(() => null);
-        await antiResurrectionService.removeTombstone('product', productId).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
 
     // Audit log
     managementService.recordAuditLog({
