@@ -26,8 +26,8 @@ import {
 } from 'lucide-react';
 import { ManagementDashboardMetrics, ManagementAuditRecord } from '../../types/management';
 import { SearchIndexStatus } from '../../types/search';
-import { collection, getDocs, query, orderBy, limit as firestoreLimit } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { collection, getDocs, query, orderBy, limit as firestoreLimit } from "../../lib/supabaseRecords";
+import { db } from "../../lib/supabaseRecords";
 
 async function fetchDirectFirestoreMetrics(): Promise<ManagementDashboardMetrics> {
   const zeroMetrics: ManagementDashboardMetrics = {
