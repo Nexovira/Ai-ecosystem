@@ -74,222 +74,46 @@ export class DigitalProductService {
     });
   }
 
-  private seedInitialCategories() {
-    const categories: DigitalProductCategory[] = [
-      {
-        id: 'cat-tech-cloud',
-        name: 'Cloud & Distributed Systems',
-        slug: 'cloud-systems',
-        description: 'Deep-dive architectural blueprints, distributed data models, and high-scale operational manuals.',
-        icon: 'Cloud',
-        isActive: true,
-        displayOrder: 1,
-      },
-      {
-        id: 'cat-software-eng',
-        name: 'Software Engineering & Architecture',
-        slug: 'software-engineering',
-        description: 'Modern full-stack system design, microservices, and high-performance backend handbooks.',
-        icon: 'Code',
-        isActive: true,
-        displayOrder: 2,
-      },
-      {
-        id: 'cat-ai-data',
-        name: 'Artificial Intelligence & Agents',
-        slug: 'ai-agents',
-        description: 'Production LLM orchestration, agentic engineering, evaluation frameworks, and dataset architectures.',
-        icon: 'Cpu',
-        isActive: true,
-        displayOrder: 3,
-      },
-      {
-        id: 'cat-business-fin',
-        name: 'Business, SaaS & Finance',
-        slug: 'business-saas',
-        description: 'SaaS financial models, cap table spreadsheets, valuation workbooks, and venture pitch decks.',
-        icon: 'Briefcase',
-        isActive: true,
-        displayOrder: 4,
-      },
-      {
-        id: 'cat-design-ux',
-        name: 'Design Systems & UI Kits',
-        slug: 'design-systems',
-        description: 'Tokenized UI systems, interactive prototype foundations, and enterprise accessibility guidelines.',
-        icon: 'Layout',
-        isActive: true,
-        displayOrder: 5,
-      },
-      {
-        id: 'cat-career-leadership',
-        name: 'Engineering Leadership & Career',
-        slug: 'engineering-leadership',
-        description: 'Technical executive playbooks, engineering ladder templates, and hiring rubric documentations.',
-        icon: 'Compass',
-        isActive: true,
-        displayOrder: 6,
-      },
-    ];
-
-    for (const cat of categories) {
-      this.categoriesCache.set(cat.id, cat);
-    }
-  }
-
-  private seedInitialProducts() {
-    const products: DigitalProduct[] = [
-      {
-        id: 'dp-ai-driven-business-blueprint',
-        productId: 'dp-ai-driven-business-blueprint',
-        title: 'The AI-Driven Business Blueprint',
-        slug: 'the-ai-driven-business-blueprint',
-        shortDescription: 'The authoritative operational blueprint for deploying AI workflows, intelligent automation, and scalable systems across modern businesses.',
-        description: 'The AI-Driven Business Blueprint is an executive-level master playbook designed to help founders, professionals, and enterprise leaders systematically implement artificial intelligence into business models. Covering workflow automation, generative product design, AI-powered customer acquisition, autonomous marketing pipelines, and modern LLM tooling, this digital ebook gives you actionable frameworks to eliminate operational friction and scale revenue.',
-        creatorId: 'nexovira-publishing',
-        creatorName: 'Nexovira Publishing',
-        creatorRole: 'MANAGEMENT',
-        category: 'cat-business-fin',
-        categorySlug: 'business-saas',
-        categoryName: 'Business, SaaS & Finance',
-        price: 7000,
-        currency: 'NGN',
-        isFree: false,
-        productType: 'EBOOK',
-        status: 'PUBLISHED',
-        visibility: 'PUBLIC',
-        coverImage: 'https://res.cloudinary.com/wvhlx8ym/image/upload/v1793810440/AI-Driven_Business_Blueprint.png',
-        externalReadingUrl: 'https://publuu.com/flip-book/1209759/2692765',
-        publuuUrl: 'https://publuu.com/flip-book/1209759/2692765',
-        externalFileUrl: 'https://publuu.com/flip-book/1209759/2692765',
-        previewInfo: {
-          previewType: 'EXCERPT',
-          excerptText: 'The AI Transformation Framework: Building high-leverage automated operations begins with identifying friction-dense communication bottlenecks. In this blueprint, we detail the 4-phase transition to autonomous workflows...',
-          previewPageCount: 8,
-        },
-        fileMetadata: {
-          fileName: 'The_AI_Driven_Business_Blueprint.pdf',
-          fileSize: 12500000,
-          fileType: 'pdf',
-          mimeType: 'application/pdf',
-          pageCount: 168,
-          version: '1.0',
-          checksum: 'sha256:7f9a12c8b0e3d4a189f4c3b2e1a09d8e',
-        },
-        storagePath: 'protected/digital-products/dp-ai-driven-business-blueprint/ebook.pdf',
-        downloadLimit: -1,
-        affiliateEligible: true,
-        commissionRate: 15,
-        salesCount: 156,
-        rating: 5.0,
-        reviewCount: 38,
-        createdAt: '2026-10-01T08:00:00.000Z',
-        updatedAt: '2026-11-04T08:00:00.000Z',
-        publishedAt: '2026-10-01T09:00:00.000Z',
-      },
-      {
-        id: 'dp-build-website-free-from-phone',
-        productId: 'dp-build-website-free-from-phone',
-        title: 'Build A Website For Free From Your Phone',
-        slug: 'build-a-website-for-free-from-your-phone',
-        shortDescription: 'A step-by-step practical masterclass on creating, hosting, and publishing high-converting websites directly from your smartphone at zero cost.',
-        description: 'Build A Website For Free From Your Phone breaks down the barriers to digital presence. This step-by-step masterclass reveals the exact free tools, mobile code editors, domain mapping techniques, and visual site builders that let anyone construct and launch a professional responsive website from an iOS or Android smartphone without spending a dime on hosting, subscriptions, or specialized desktop hardware.',
-        creatorId: 'nexovira-publishing',
-        creatorName: 'Nexovira Publishing',
-        creatorRole: 'MANAGEMENT',
-        category: 'cat-software-eng',
-        categorySlug: 'software-engineering',
-        categoryName: 'Software Engineering & Architecture',
-        price: 7000,
-        currency: 'NGN',
-        isFree: false,
-        productType: 'EBOOK',
-        status: 'PUBLISHED',
-        visibility: 'PUBLIC',
-        coverImage: 'https://res.cloudinary.com/wvhlx8ym/image/upload/v1793810092/website_cover.png',
-        externalReadingUrl: 'https://publuu.com/flip-book/1209759/2692718',
-        publuuUrl: 'https://publuu.com/flip-book/1209759/2692718',
-        externalFileUrl: 'https://publuu.com/flip-book/1209759/2692718',
-        previewInfo: {
-          previewType: 'EXCERPT',
-          excerptText: 'Mobile Site Building Essentials: Modern web development no longer requires a bulky workstation. With modern web engines, cloud compilers, and mobile layout toolkits, your smartphone is a full-fledged creative studio...',
-          previewPageCount: 6,
-        },
-        fileMetadata: {
-          fileName: 'Build_A_Website_For_Free_From_Your_Phone.pdf',
-          fileSize: 9800000,
-          fileType: 'pdf',
-          mimeType: 'application/pdf',
-          pageCount: 142,
-          version: '1.0',
-          checksum: 'sha256:3c8b1a9e0f4d7a2b5c6e8f1a0b3c5e7a',
-        },
-        storagePath: 'protected/digital-products/dp-build-website-free-from-phone/ebook.pdf',
-        downloadLimit: -1,
-        affiliateEligible: true,
-        commissionRate: 15,
-        salesCount: 184,
-        rating: 5.0,
-        reviewCount: 42,
-        createdAt: '2026-10-01T08:00:00.000Z',
-        updatedAt: '2026-11-04T08:00:00.000Z',
-        publishedAt: '2026-10-01T09:00:00.000Z',
-      },
-    ];
-
-    for (const p of products) {
-      this.productsCache.set(p.productId, p);
-    }
-  }
-
   private async init(): Promise<void> {
     if (this.isInitialized) return;
-    this.isInitialized = true;
 
     try {
-      if (db) {
-        // Load categories from Supabase
-        const catSnap = await getDocs(collection(db, 'digitalProductCategories')).catch(() => null);
-        if (catSnap && !catSnap.empty) {
-          catSnap.forEach((d) => {
-            const data = d.data() as DigitalProductCategory;
-            if (!antiResurrectionService.isTombstoned('digital_category', data.id)) {
-              this.categoriesCache.set(data.id, data);
-            }
-          });
+      const catSnap = await getDocs(collection(db, 'digitalProductCategories'));
+      catSnap.forEach((d) => {
+        const data = d.data() as DigitalProductCategory;
+        if (!antiResurrectionService.isTombstoned('digital_category', data.id)) {
+          this.categoriesCache.set(data.id, data);
         }
+      });
 
-        // Load digital products
-        const prodSnap = await getDocs(collection(db, 'digitalProducts')).catch(() => null);
-        if (prodSnap && !prodSnap.empty) {
-          prodSnap.forEach((d) => {
-            const data = d.data() as DigitalProduct;
-            if (!antiResurrectionService.isTombstoned('digital_product', data.productId)) {
-              this.productsCache.set(data.productId, data);
-            }
-          });
+      const prodSnap = await getDocs(collection(db, 'digitalProducts'));
+      prodSnap.forEach((d) => {
+        const data = d.data() as DigitalProduct;
+        if (!antiResurrectionService.isTombstoned('digital_product', data.productId)) {
+          this.productsCache.set(data.productId, data);
         }
+      });
 
-        // Load entitlements
-        const entSnap = await getDocs(collection(db, 'digitalEntitlements')).catch(() => null);
-        if (entSnap && !entSnap.empty) {
-          entSnap.forEach((d) => {
-            const data = d.data() as DigitalEntitlement;
-            this.entitlementsCache.set(data.entitlementId, data);
-          });
-        }
+      const entSnap = await getDocs(collection(db, 'digitalEntitlements'));
+      entSnap.forEach((d) => {
+        const data = d.data() as DigitalEntitlement;
+        this.entitlementsCache.set(data.entitlementId, data);
+      });
 
-        // Load reports
-        const repSnap = await getDocs(collection(db, 'digitalProductReports')).catch(() => null);
-        if (repSnap && !repSnap.empty) {
-          repSnap.forEach((d) => {
-            const data = d.data() as DigitalProductReport;
-            this.reportsCache.push(data);
-          });
-        }
-      }
-    } catch {
-      // Memory store is authoritative
+      const repSnap = await getDocs(collection(db, 'digitalProductReports'));
+      repSnap.forEach((d) => {
+        const data = d.data() as DigitalProductReport;
+        this.reportsCache.push(data);
+      });
+
+      this.isInitialized = true;
+    } catch (error) {
+      this.isInitialized = false;
+      this.categoriesCache.clear();
+      this.productsCache.clear();
+      this.entitlementsCache.clear();
+      this.reportsCache = [];
+      throw error;
     }
   }
 
