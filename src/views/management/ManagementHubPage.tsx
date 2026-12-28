@@ -26,10 +26,10 @@ import {
 } from 'lucide-react';
 import { ManagementDashboardMetrics, ManagementAuditRecord } from '../../types/management';
 import { SearchIndexStatus } from '../../types/search';
-import { collection, getDocs, query, orderBy, limit as firestoreLimit } from "../../lib/supabaseRecords";
+import { collection, getDocs, query, orderBy, limit as supabaseLimit } from "../../lib/supabaseRecords";
 import { db } from "../../lib/supabaseRecords";
 
-async function fetchDirectFirestoreMetrics(): Promise<ManagementDashboardMetrics> {
+async function fetchDirectSupabaseMetrics(): Promise<ManagementDashboardMetrics> {
   const zeroMetrics: ManagementDashboardMetrics = {
     users: {
       total: 0,
@@ -174,7 +174,7 @@ async function fetchDirectFirestoreMetrics(): Promise<ManagementDashboardMetrics
 
     return zeroMetrics;
   } catch (err) {
-    console.warn('Direct Firestore metrics aggregation fallback:', err);
+    console.warn('Direct Supabase metrics aggregation fallback:', err);
     return zeroMetrics;
   }
 }
@@ -232,18 +232,18 @@ export const ManagementHubPage: React.FC = () => {
           setSearchStatus(searchData.status || null);
         }
       } catch (fetchErr) {
-        console.warn('Backend API unavailable; falling back to direct Firestore:', fetchErr);
+        console.warn('Backend API unavailable; falling back to direct Supabase:', fetchErr);
       }
 
       // If backend was unreachable (e.g. static Vercel deployment or cold start),
-      // seamlessly load real metrics from authoritative Firestore database directly
+      // seamlessly load real metrics from authoritative Supabase database directly
       if (!metricsLoaded) {
-        metricsLoaded = await fetchDirectFirestoreMetrics();
+        metricsLoaded = await fetchDirectSupabaseMetrics();
       }
 
       if (logsLoaded.length === 0) {
         try {
-          const logsQuery = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), firestoreLimit(6));
+          const logsQuery = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), supabaseLimit(6));
           const logsSnap = await getDocs(logsQuery);
           if (!logsSnap.empty) {
             logsLoaded = logsSnap.docs.map((d) => d.data() as ManagementAuditRecord);
@@ -258,7 +258,7 @@ export const ManagementHubPage: React.FC = () => {
     } catch (err: unknown) {
       console.error('Error fetching management overview:', err);
       // Even in worst-case error, provide clean fallback metrics without showing an error banner
-      const fallback = await fetchDirectFirestoreMetrics();
+      const fallback = await fetchDirectSupabaseMetrics();
       setMetrics(fallback);
     } finally {
       setLoading(false);
