@@ -10,8 +10,8 @@ import {
   where,
   orderBy,
   limit as firestoreLimit,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import {
   ManagementAuditRecord,
   ManagementDashboardMetrics,
