@@ -54,7 +54,7 @@ function assert(name: string, condition: boolean, extra?: string) {
   }
 }
 
-console.log('=== NEXOVIRA FIRESTORE NORMALIZATION TEST SUITE ===\n');
+console.log('=== NEXOVIRA SUPABASE NORMALIZATION TEST SUITE ===\n');
 
 // -------------------------------------------------------------------------
 // TEST 1: Creating a product WITHOUT variants
