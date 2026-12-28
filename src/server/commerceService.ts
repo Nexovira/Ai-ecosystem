@@ -9,8 +9,8 @@ import {
   query,
   where,
   writeBatch,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import { INITIAL_PRODUCTS, INITIAL_CATEGORIES } from '../data/marketplaceCatalog';
 import { Product, Category } from '../types/marketplace';
 import {
