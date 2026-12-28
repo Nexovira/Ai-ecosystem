@@ -71,7 +71,8 @@ function isPublic(payload: any) {
     payload?.isActive === true || payload?.isVerified === true || payload?.isApproved === true ||
     visibility === "public" || ["published", "active", "verified", "approved"].includes(status);
 }
-type DocumentSnapshot = { id: string; exists: () => boolean; data: () => any };\nfunction documentSnapshot(row: any): DocumentSnapshot { return { id: row?.record_id ?? "", exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
+type DocumentSnapshot = { id: string; exists: () => boolean; data: () => any };
+function documentSnapshot(row: any): DocumentSnapshot { return { id: row?.record_id ?? "", exists: () => Boolean(row), data: () => row?.payload ?? {} }; }
 function encodeFilter(value: unknown) { return String(value).replace(/,/g, "\\,"); }
 async function readRows(ref: Ref) {
   const params = new URLSearchParams({ select: "record_id,payload,owner_id,is_public", collection_path: "eq." + ref.path });
@@ -96,11 +97,11 @@ export async function getDoc(ref: Ref) {
   const rows = await res.json();
   return documentSnapshot(rows[0] ?? null);
 }
-export async function getDocs(ref: Ref) {
+export async function getDocs(ref: Ref): Promise<{ docs: DocumentSnapshot[]; size: number; empty: boolean; forEach: (fn: (d: DocumentSnapshot) => void) => void }> {
   if (ref.kind !== "collection") throw new Error("A collection reference is required.");
-  const rows = await readRows(ref);
-  const docs = rows.map(documentSnapshot);
-  return { docs, size: docs.length, empty: docs.length === 0, forEach: (fn: (d: any) => void) => docs.forEach(fn) };
+  const rows: any[] = await readRows(ref);
+  const docs: DocumentSnapshot[] = rows.map((row: any) => documentSnapshot(row));
+  return { docs, size: docs.length, empty: docs.length === 0, forEach: (fn: (d: DocumentSnapshot) => void) => docs.forEach(fn) };
 }
 async function saveRecord(ref: Ref, payload: any, merge: boolean) {
   if (!ref.id) throw new Error("A document id is required.");
