@@ -105,7 +105,7 @@ async function saveRecord(ref: Ref, payload: any, merge: boolean) {
   if (merge) { const old = await getDoc(ref); next = { ...(old.exists() ? old.data() : {}), ...next }; }
   const token = getSupabaseAccessToken();
   const decoded = decodeToken(token);
-  const row = { collection_path: ref.path, record_id: ref.id, owner_id: decoded?.uid ?? null, is_public: isPublic(next), payload: next };
+  const existing = await getDoc(ref);\n  const row = { collection_path: ref.path, record_id: ref.id, owner_id: existing.exists() ? (existing.data() as any).owner_id ?? decoded?.uid ?? null : decoded?.uid ?? null, is_public: isPublic(next), payload: next };
   const params = new URLSearchParams({ on_conflict: "collection_path,record_id", select: "record_id" });
   const res = await supabaseRequest("/rest/v1/nexovira_records?" + params.toString(), { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(row) });
   if (!res.ok) throw new Error("Supabase save failed (" + res.status + "): " + await res.text());
@@ -135,7 +135,7 @@ export function writeBatch(_db: unknown) {
           const old = await getDoc(task.ref);
           payload = { ...(old.exists() ? old.data() : {}), ...payload };
         }
-        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: decoded?.uid ?? null, is_public: isPublic(payload), payload });
+        const old = await getDoc(task.ref);\n        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id ?? decoded?.uid ?? null : decoded?.uid ?? null, is_public: isPublic(payload), payload });
       }
       if (writes.length) {
         const params = new URLSearchParams({ on_conflict: "collection_path,record_id" });
