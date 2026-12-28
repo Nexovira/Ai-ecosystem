@@ -98,12 +98,14 @@ export async function createApp(): Promise<express.Express> {
 
   app.use((req: Request, res: Response, next) => {
     const origin = req.headers.origin;
-    if (origin && isAuthorizedOrigin(origin)) {
+    if (origin && !isAuthorizedOrigin(origin)) {
+      res.status(403).json({ success: false, error: 'Origin is not allowed.' });
+      return;
+    }
+    if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
-    } else if (origin) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
