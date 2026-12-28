@@ -245,10 +245,10 @@ export const ManagementUsersPage: React.FC = () => {
           }
         }
       } catch (apiErr) {
-        console.warn('API users endpoint unavailable, falling back to direct Firestore:', apiErr);
+        console.warn('API users endpoint unavailable, falling back to direct Supabase:', apiErr);
       }
 
-      // Direct authoritative Firestore fallback if API route unreachable (e.g. static preview/Vercel)
+      // Direct authoritative Supabase fallback if API route unreachable (e.g. static preview/Vercel)
       if (!loadedViaApi) {
         const uSnap = await getDocs(collection(db, 'users'));
         const now = Date.now();
@@ -425,7 +425,7 @@ export const ManagementUsersPage: React.FC = () => {
         }
       );
 
-      // Direct Firestore sync
+      // Direct Supabase sync
       if (db) {
         await setDoc(
           doc(db, 'roleApplications', reviewingApp.applicationId),
@@ -513,7 +513,7 @@ export const ManagementUsersPage: React.FC = () => {
         apiErrorMessage = res.data?.error || res.error || 'Server rejected status modification';
       }
     } catch (err: unknown) {
-      console.warn('Status API unreachable, executing direct Firestore persistence:', err);
+      console.warn('Status API unreachable, executing direct Supabase persistence:', err);
     }
 
     try {
@@ -607,7 +607,7 @@ export const ManagementUsersPage: React.FC = () => {
         apiErrorMessage = res.data?.error || res.error || 'Server rejected role modification';
       }
     } catch (err: unknown) {
-      console.warn('Role API unreachable or returned error, executing direct Firestore persistence:', err);
+      console.warn('Role API unreachable or returned error, executing direct Supabase persistence:', err);
     }
 
     try {
@@ -1193,8 +1193,8 @@ export const ManagementUsersPage: React.FC = () => {
                 <h3 className="text-base font-bold text-white">Administrator Role Correction by Email</h3>
               </div>
               <p className="text-xs text-[#CCD2D9]/70">
-                Directly correct a registered member&apos;s role using their verified email address and Firebase UID.
-                Updates Firestore authoritatively and syncs custom claims without permission errors.
+                Directly correct a registered member&apos;s role using their verified email address and Supabase UID.
+                Updates Supabase authoritatively and syncs custom claims without permission errors.
               </p>
             </div>
 
