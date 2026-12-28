@@ -64,7 +64,7 @@ async function loadProfile(rawUser: any, token: string): Promise<UserProfile> {
   const roleRes = await supabaseRequest("/rest/v1/nexovira_user_roles?select=role&user_id=eq." + encodeURIComponent(user.uid), { method: "GET" }, token);
   let dbRole: string | undefined;
   if (roleRes.ok) dbRole = (await roleRes.json())?.[0]?.role;
-  const resolvedRole: UserRole = roleMap[dbRole || ""] || ((existing.role as UserRole) || "CUSTOMER");
+  // Authorization roles come only from the server-controlled role table; profile JSON is user-editable data.\n  const resolvedRole: UserRole = roleMap[dbRole || ""] || "CUSTOMER";
   const fullName = existing.fullName || user.displayName || "Member";
   const now = new Date().toISOString();
   const data: UserProfile = {
