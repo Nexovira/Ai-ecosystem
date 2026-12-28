@@ -22,8 +22,8 @@ import {
   Info,
 } from 'lucide-react';
 import { useRouter } from '../../context/RouterContext';
-import { doc, deleteDoc, setDoc, serverTimestamp, getDocs, collection } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { doc, deleteDoc, setDoc, serverTimestamp, getDocs, collection } from "../../lib/supabaseRecords";
+import { db } from "../../lib/supabaseRecords";
 import { Product, Category } from '../../types/marketplace';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { safeApiFetch } from '../../lib/apiClient';
