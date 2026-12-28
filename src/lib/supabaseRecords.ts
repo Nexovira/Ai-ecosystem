@@ -64,12 +64,17 @@ export function orderBy(field: string, direction: "asc" | "desc" = "asc"): Const
 export function limit(count: number): Constraint { return { kind: "limit", count }; }
 export const serverTimestamp = () => new Date().toISOString();
 export function query(ref: Ref, ...constraints: Constraint[]): Ref { return { ...ref, constraints }; }
-function isPublic(payload: any) {
-  const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.verificationStatus ?? payload?.productStatus ?? payload?.courseStatus ?? "").toLowerCase();
-  const visibility = String(payload?.visibility ?? "").toLowerCase();
-  return payload?.isPublic === true || payload?.published === true || payload?.isPublished === true ||
-    payload?.isActive === true || payload?.isVerified === true || payload?.isApproved === true ||
-    visibility === "public" || ["published", "active", "verified", "approved"].includes(status);
+function isPublic(payload: any, collectionPath: string) {
+  if (payload?.isPublic === false || payload?.published === false || payload?.isPublished === false || payload?.isActive === false || payload?.isApproved === false) return false;
+  if (payload?.isPublic === true || payload?.published === true || payload?.isPublished === true) return true;
+  const collectionName = collectionPath.split("/").filter(Boolean).pop() || "";
+  const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.productStatus ?? payload?.courseStatus ?? payload?.verificationStatus ?? "").toUpperCase();
+  if (collectionName === "products") return status === "PUBLISHED" && payload?.isApproved !== false;
+  if (["categories", "serviceCategories", "courseCategories"].includes(collectionName)) return payload?.isActive === true;
+  if (collectionName === "experts") return payload?.profileVisibility === "PUBLIC" && (payload?.verificationStatus === "VERIFIED" || payload?.isVerified === true);
+  if (["courses", "digitalProducts"].includes(collectionName)) return status === "PUBLISHED";
+  if (["affiliateOffers", "eligibleOffers"].includes(collectionName)) return status === "ACTIVE" && payload?.isActive !== false;
+  return false;
 }
 type DocumentSnapshot = { id: string; ref: Ref; exists: () => boolean; data: () => any };
 function documentSnapshot(row: any, collectionRef: Ref): DocumentSnapshot {
@@ -119,7 +124,7 @@ async function saveRecord(ref: Ref, payload: any, merge: boolean) {
   const token = getSupabaseAccessToken();
   const decoded = decodeToken(token);
   const previousOwner = existing.exists() ? (existing.data() as any).owner_id : null;
-  const row = { collection_path: ref.path, record_id: ref.id, owner_id: previousOwner || decoded?.uid || null, is_public: isPublic(next), payload: next };
+  const row = { collection_path: ref.path, record_id: ref.id, owner_id: previousOwner || decoded?.uid || null, is_public: isPublic(next, ref.path), payload: next };
   const params = new URLSearchParams({ on_conflict: "collection_path,record_id", select: "record_id" });
   const res = await supabaseRequest("/rest/v1/nexovira_records?" + params.toString(), { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(row) });
   if (!res.ok) throw new Error("Supabase save failed (" + res.status + "): " + await res.text());
@@ -147,7 +152,7 @@ export function writeBatch(_db: unknown) {
         let payload = task.payload ?? {};
         const old = await getDoc(task.ref);
         if (task.merge) payload = { ...(old.exists() ? old.data() : {}), ...payload };
-        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id || decoded?.uid || null : decoded?.uid || null, is_public: isPublic(payload), payload });
+        writes.push({ collection_path: task.ref.path, record_id: task.ref.id, owner_id: old.exists() ? (old.data() as any).owner_id || decoded?.uid || null : decoded?.uid || null, is_public: isPublic(payload, task.ref.path), payload });
       }
       if (writes.length) {
         const params = new URLSearchParams({ on_conflict: "collection_path,record_id" });
