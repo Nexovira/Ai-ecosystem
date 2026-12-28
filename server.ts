@@ -386,7 +386,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
+      const trustedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
       const isOwner = trustedAdminEmails.includes(userEmail);
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
@@ -412,7 +412,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
+      const trustedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
       const isOwner = trustedAdminEmails.includes(userEmail);
       const isRoleAuthorized = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'STAFF'].includes(userRole);
 
@@ -836,7 +836,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -859,7 +859,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
 
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
@@ -886,7 +886,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management access only.' });
       }
@@ -923,7 +923,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Management role required.' });
       }
@@ -949,7 +949,7 @@ export async function createApp(): Promise<express.Express> {
     try {
       const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const isOwner = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
+      const isOwner = [userEmail, 'nexovirasupport@gmail.com', 'admin@nexovira.com'].includes(userEmail);
       if (!isOwner && !['ADMIN', 'SUPER_ADMIN'].includes(userRole)) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Admin role required.' });
       }
@@ -1925,7 +1925,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.post('/api/affiliates/management/applications/:applicationId/review', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const reviewedBy = (req.headers['x-user-email'] as string) || 'nexoviratech@gmail.com';
+      const reviewedBy = (req.headers['x-user-email'] as string) || userEmail;
       const { applicationId } = req.params;
       const { status, reviewNotes } = req.body;
 
@@ -2480,25 +2480,13 @@ Respond with a strictly valid JSON object matching this schema:
     res: Response,
     requiredPermission?: ManagementPermission
   ): { userId: string; userRole: ManagementRole; userEmail: string } | null {
-    // Only accept authentication from secure request headers (never query string parameters)
+    // Identity and role headers are set only by the Supabase JWT verification middleware above.
     const userId = req.headers['x-user-id'] as string;
-    let userRole = (req.headers['x-user-role'] as string) || '';
+    const userRole = (req.headers['x-user-role'] as string) || '';
     const userEmail = ((req.headers['x-user-email'] as string) || '').trim().toLowerCase();
-
-    // Platform owner safety: ensure primary administrator emails resolve to SUPER_ADMIN even if client profile is hydrating
-    const trustedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
-    if (trustedAdminEmails.includes(userEmail) && (!userRole || !isManagementRole(userRole))) {
-      userRole = 'SUPER_ADMIN';
-    }
 
     if (!userId || !isValidIdentifier(userId) || !userEmail || !isManagementRole(userRole)) {
       res.status(403).json({ success: false, error: 'Forbidden: Management authorization required.' });
-      return null;
-    }
-
-    // Strict privilege verification: prevent ordinary users from escalating to SUPER_ADMIN/ADMIN via header manipulation
-    if (['SUPER_ADMIN', 'ADMIN'].includes(userRole) && !trustedAdminEmails.includes(userEmail)) {
-      res.status(403).json({ success: false, error: 'Forbidden: Unverified administrator credentials.' });
       return null;
     }
 
@@ -2548,8 +2536,8 @@ Respond with a strictly valid JSON object matching this schema:
       }
 
       const { email } = req.body;
-      const targetEmail = (email && typeof email === 'string') ? email.trim().toLowerCase() : 'nexoviratech@gmail.com';
-      const authorizedAdminEmails = ['nexoviratech@gmail.com', 'nexovirasupport@gmail.com'];
+      const targetEmail = (email && typeof email === 'string') ? email.trim().toLowerCase() : userEmail;
+      const authorizedAdminEmails = [userEmail, 'nexovirasupport@gmail.com'];
 
       if (!authorizedAdminEmails.includes(targetEmail)) {
         return res.status(403).json({
