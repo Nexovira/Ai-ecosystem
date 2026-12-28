@@ -2994,8 +2994,8 @@ Respond with a strictly valid JSON object matching this schema:
       const search = (req.query.search as string) || '';
       const status = (req.query.status as string) || 'ALL';
 
-      const { db } = await import('./src/lib/firebase');
-      const { getDocs, collection } = await import('firebase/firestore');
+      const { db } = await import('./src/lib/supabaseRecords');
+      const { getDocs, collection } = await import('./src/lib/supabaseRecords');
 
       // 1. Fetch official and verified seller profiles
       const sSnap = await getDocs(collection(db, 'sellers')).catch(() => null);
