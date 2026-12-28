@@ -630,33 +630,29 @@ export class DigitalProductService {
   ): Promise<DigitalProduct> {
     await this.init();
 
-    const product = this.productsCache.get(productId);
-    if (!product) {
-      throw new Error('Digital product not found.');
-    }
-
-    const previousStatus = product.status;
+    const existing = this.productsCache.get(productId);
+    if (!existing) throw new Error('Digital product not found.');
+    const previousStatus = existing.status;
     const now = new Date().toISOString();
-    product.status = newStatus;
-    product.updatedAt = now;
+    const product: DigitalProduct = {
+      ...existing,
+      status: newStatus,
+      visibility: newStatus === 'PUBLISHED' ? 'PUBLIC' : 'PRIVATE',
+      publishedAt: newStatus === 'PUBLISHED' ? (existing.publishedAt || now) : existing.publishedAt,
+      updatedAt: now,
+    };
 
-    if (newStatus === 'PUBLISHED' && !product.publishedAt) {
-      product.publishedAt = now;
+    if (newStatus === 'PUBLISHED' && !product.isFree && (!Number.isFinite(product.price) || product.price <= 0)) {
+      throw new Error('A paid digital product needs a valid price before it can be published.');
     }
+    await updateDoc(doc(db, 'digitalProducts', productId), {
+      status: newStatus,
+      visibility: product.visibility,
+      updatedAt: now,
+      ...(newStatus === 'PUBLISHED' ? { publishedAt: product.publishedAt } : {}),
+    });
+    this.productsCache.set(productId, product);
 
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'digitalProducts', productId), {
-          status: newStatus,
-          updatedAt: now,
-          ...(newStatus === 'PUBLISHED' ? { publishedAt: product.publishedAt } : {}),
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
-    // Audit log
     managementService.recordAuditLog({
       actorId,
       actorEmail,
@@ -669,7 +665,6 @@ export class DigitalProductService {
       reason: reason || `Product marked as ${newStatus}`,
     }).catch(() => {});
 
-    // Notify Creator
     notificationService.dispatch({
       recipientUserId: product.creatorId,
       type: 'PRODUCT_STATUS_CHANGED',
