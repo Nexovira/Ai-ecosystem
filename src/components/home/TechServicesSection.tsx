@@ -57,7 +57,7 @@ export const TechServicesSection: React.FC = () => {
             return (
               <div
                 key={service.id}
-                onClick={() => navigate(`/services/category/${service.slug}`)}
+                onClick={() => navigate(`/services/${service.slug}`)}
                 className="group rounded-3xl bg-[#F7F8FA] border border-[#E8EDF2] overflow-hidden hover:border-[#028BFA] transition-all duration-300 hover:bg-white hover:shadow-xl hover:shadow-slate-200/50 flex flex-col justify-between cursor-pointer"
               >
                 {/* Visual Header - Icon and Geometric Accent (No Images) */}
