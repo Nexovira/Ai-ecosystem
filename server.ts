@@ -58,7 +58,7 @@ export async function createApp(): Promise<express.Express> {
   configureSupabaseTokenProvider(getSupabaseRequestToken);
   app.use((req: Request, _res: Response, next) => {
     const authorization = req.headers.authorization || '';
-    const token = authorization.replace(/^Bearer\\s+/i, '').trim() || null;
+    const token = authorization.replace(/^Bearer\s+/i, '').trim() || null;
     withSupabaseRequestToken(token, next);
   });
 
