@@ -3064,8 +3064,8 @@ Respond with a strictly valid JSON object matching this schema:
       const { sellerId } = req.params;
       const { status, notes } = req.body;
 
-      const { db } = await import('./src/lib/firebase');
-      const { doc, getDoc, setDoc, updateDoc } = await import('firebase/firestore');
+      const { db } = await import('./src/lib/supabaseRecords');
+      const { doc, getDoc, setDoc, updateDoc } = await import('./src/lib/supabaseRecords');
 
       const targetUserId = sellerId.replace(/^seller-/, '');
       const now = new Date().toISOString();
@@ -6106,13 +6106,13 @@ Respond with a strictly valid JSON object matching this schema:
         status: 'OPERATIONAL'
       }, { merge: true });
       const probeSnap = await getDoc(probeDocRef);
-      checks.firestore = {
+      checks.supabase = {
         status: probeSnap.exists() ? 'HEALTHY' : 'DEGRADED',
         latencyMs: Date.now() - fsStart,
         message: 'Firestore connection and read/write verified on authoritative database',
       };
     } catch (err: unknown) {
-      checks.firestore = {
+      checks.supabase = {
         status: 'DOWN',
         latencyMs: Date.now() - startTime,
         message: err instanceof Error ? err.message : 'Firestore probe failed',
