@@ -1077,51 +1077,36 @@ export class CommerceService {
    * Single source of truth from Supabase with anti-resurrection tombstone filtering.
    */
   async getAllCategoriesForManagement(): Promise<Category[]> {
-    const list: Category[] = [];
-    try {
-      const snap = await getDocs(collection(db, 'categories')).catch(() => null);
-      if (snap && snap.docs) {
-        snap.forEach((d) => {
-          const c = d.data() as Category;
-          if (!antiResurrectionService.isTombstoned('category', c.categoryId)) {
-            list.push(c);
-          }
-        });
-      }
-    } catch {
-      // Graceful error handling
-    }
-    return list.sort((a, b) => (a.order || 0) - (b.order || 0));
+    const snapshot = await getDocs(collection(db, 'categories'));
+    return snapshot.docs
+      .map((entry) => {
+        const category = entry.data() as Category;
+        return { ...category, categoryId: category.categoryId || entry.id };
+      })
+      .filter((category) => !antiResurrectionService.isTombstoned('category', category.categoryId))
+      .sort((left, right) => (left.order || 0) - (right.order || 0));
   }
 
   /**
    * Create or update a marketplace category.
    */
   async saveCategoryByManagement(data: Partial<Category>): Promise<Category> {
-    const categoryId =
-      data.categoryId ||
-      (data.name ? data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : `cat-${Date.now()}`);
-    const name = data.name || 'Unnamed Category';
-    const slug = data.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const description = data.description || '';
-    const iconName = data.iconName || 'Package';
-    const order = typeof data.order === 'number' ? data.order : 10;
-
+    const name = data.name?.trim() || '';
+    if (!name) throw new Error('Category name is required.');
+    const categoryId = data.categoryId ||
+      name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = data.slug?.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const category: Category = {
       categoryId,
       name,
       slug,
-      description,
-      iconName,
-      order,
+      description: data.description?.trim() || '',
+      iconName: data.iconName || 'Package',
+      order: typeof data.order === 'number' ? data.order : 10,
     };
 
-    try {
-      await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
-    } catch (err) {
-      console.warn('Supabase category write notice:', err);
-    }
-
+    await setDoc(doc(db, 'categories', categoryId), sanitizeSupabaseData(category), { merge: true });
+    await antiResurrectionService.removeTombstone('category', categoryId);
     return category;
   }
 
@@ -1133,32 +1118,26 @@ export class CommerceService {
     categoryId: string
   ): Promise<{ success: boolean; inUseCount: number; message: string }> {
     const products = await this.getAllProductsForManagement();
-    const catDoc = await getDoc(doc(db, 'categories', categoryId)).catch(() => null);
-    const catData =
-      catDoc && catDoc.exists()
-        ? (catDoc.data() as Category)
-        : null;
+    const categorySnapshot = await getDoc(doc(db, 'categories', categoryId));
+    if (!categorySnapshot.exists()) throw new Error('Category not found.');
+    const category = categorySnapshot.data() as Category;
+    const slug = category.slug || categoryId;
+    const name = category.name || categoryId;
 
-    const slug = catData?.slug || categoryId;
-    const name = catData?.name || categoryId;
-
-    // Check if any product references this category by categoryId, slug, or name
-    const boundProducts = products.filter(
-      (p) =>
-        p.category === categoryId ||
-        p.category === slug ||
-        p.category?.toLowerCase() === name.toLowerCase()
+    const boundProducts = products.filter((product) =>
+      product.category === categoryId ||
+      product.category === slug ||
+      product.category?.toLowerCase() === name.toLowerCase()
     );
-
     if (boundProducts.length > 0) {
       return {
         success: false,
         inUseCount: boundProducts.length,
-        message: `Cannot delete category "${name}" because it is currently assigned to ${boundProducts.length} product(s) in the catalog. Please reassign or archive those products first.`,
+        message: `Cannot delete category "${name}" because it is assigned to ${boundProducts.length} product(s). Reassign or archive those products first.`,
       };
     }
 
-    // Persist permanent anti-resurrection tombstone
+    await deleteDoc(doc(db, 'categories', categoryId));
     await antiResurrectionService.recordTombstone(
       'category',
       categoryId,
@@ -1166,13 +1145,6 @@ export class CommerceService {
       'DELETED',
       `Category ${name} deleted by administrator`
     );
-
-    try {
-      await deleteDoc(doc(db, 'categories', categoryId)).catch(() => null);
-    } catch (err) {
-      console.warn('Supabase category delete notice:', err);
-    }
-
     return {
       success: true,
       inUseCount: 0,
