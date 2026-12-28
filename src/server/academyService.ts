@@ -14,7 +14,7 @@ import { db } from "../lib/supabaseRecords";
 import { collection, getDocs, doc, setDoc, deleteDoc } from "../lib/supabaseRecords";
 import { affiliateService } from './affiliateService';
 import { notificationService } from './notificationService';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 import { antiResurrectionService } from './antiResurrectionService';
 
 export class AcademyService {
@@ -32,7 +32,7 @@ export class AcademyService {
   private async seedData() {
     if (this.isInitialized) return;
 
-    // Load persistent data from Firestore single source of truth
+    // Load persistent data from Supabase single source of truth
     try {
       if (db) {
         const catSnap = await getDocs(collection(db, 'courseCategories')).catch(() => null);
@@ -57,7 +57,7 @@ export class AcademyService {
           });
         }
 
-        // Hydrate persistent scholarship applications from Firestore
+        // Hydrate persistent scholarship applications from Supabase
         const appSnap = await getDocs(collection(db, 'scholarshipApplications')).catch(() => null);
         if (appSnap && !appSnap.empty) {
           appSnap.forEach((docSnap) => {
@@ -66,7 +66,7 @@ export class AcademyService {
           });
         }
 
-        // Hydrate persistent scholarship payments from Firestore
+        // Hydrate persistent scholarship payments from Supabase
         const paySnap = await getDocs(collection(db, 'scholarshipPayments')).catch(() => null);
         if (paySnap && !paySnap.empty) {
           paySnap.forEach((docSnap) => {
@@ -188,7 +188,7 @@ export class AcademyService {
 
     this.categories.set(id, category);
     if (db) {
-      setDoc(doc(db, 'courseCategories', id), sanitizeFirestoreData(category), { merge: true }).catch(() => null);
+      setDoc(doc(db, 'courseCategories', id), sanitizeSupabaseData(category), { merge: true }).catch(() => null);
     }
     return category;
   }
@@ -336,8 +336,8 @@ export class AcademyService {
 
     this.courses.set(courseId, newCourse);
     antiResurrectionService.removeTombstone('course', courseId).catch(() => null);
-    setDoc(doc(db, 'courses', courseId), sanitizeFirestoreData(newCourse)).catch((err) => {
-      console.warn('Firestore course write notice:', err);
+    setDoc(doc(db, 'courses', courseId), sanitizeSupabaseData(newCourse)).catch((err) => {
+      console.warn('Supabase course write notice:', err);
     });
     return newCourse;
   }
@@ -369,8 +369,8 @@ export class AcademyService {
     };
 
     this.courses.set(courseId, updated);
-    setDoc(doc(db, 'courses', courseId), sanitizeFirestoreData(updated), { merge: true }).catch((err) => {
-      console.warn('Firestore course update notice:', err);
+    setDoc(doc(db, 'courses', courseId), sanitizeSupabaseData(updated), { merge: true }).catch((err) => {
+      console.warn('Supabase course update notice:', err);
     });
     return updated;
   }
@@ -387,7 +387,7 @@ export class AcademyService {
       'Course permanently deleted by administrator'
     ).catch(() => null);
     deleteDoc(doc(db, 'courses', courseId)).catch((err) => {
-      console.warn('Firestore course delete notice:', err);
+      console.warn('Supabase course delete notice:', err);
     });
     return this.courses.delete(courseId);
   }
@@ -483,8 +483,8 @@ export class AcademyService {
       updatedAt: new Date().toISOString(),
     };
     this.payments.set(paymentId, paymentRecord);
-    setDoc(doc(db, 'scholarshipPayments', paymentId), sanitizeFirestoreData(paymentRecord)).catch((err) => {
-      console.warn('Firestore scholarshipPayment init notice:', err);
+    setDoc(doc(db, 'scholarshipPayments', paymentId), sanitizeSupabaseData(paymentRecord)).catch((err) => {
+      console.warn('Supabase scholarshipPayment init notice:', err);
     });
 
     // 4. Initialize transaction with Paystack Provider
@@ -666,12 +666,12 @@ export class AcademyService {
       }
     }
 
-    // Persist verified payment and application to Firestore
-    setDoc(doc(db, 'scholarshipPayments', payment.paymentId), sanitizeFirestoreData(payment), { merge: true }).catch((err) => {
-      console.warn('Firestore scholarshipPayment verify write notice:', err);
+    // Persist verified payment and application to Supabase
+    setDoc(doc(db, 'scholarshipPayments', payment.paymentId), sanitizeSupabaseData(payment), { merge: true }).catch((err) => {
+      console.warn('Supabase scholarshipPayment verify write notice:', err);
     });
-    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeFirestoreData(application), { merge: true }).catch((err) => {
-      console.warn('Firestore scholarshipApplication verify write notice:', err);
+    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeSupabaseData(application), { merge: true }).catch((err) => {
+      console.warn('Supabase scholarshipApplication verify write notice:', err);
     });
 
     return {
@@ -798,8 +798,8 @@ export class AcademyService {
       }
     );
 
-    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeFirestoreData(application), { merge: true }).catch((err) => {
-      console.warn('Firestore scholarshipApplication submit write notice:', err);
+    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeSupabaseData(application), { merge: true }).catch((err) => {
+      console.warn('Supabase scholarshipApplication submit write notice:', err);
     });
 
     return application;
@@ -934,8 +934,8 @@ export class AcademyService {
       );
     }
 
-    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeFirestoreData(application), { merge: true }).catch((err) => {
-      console.warn('Firestore scholarshipApplication review write notice:', err);
+    setDoc(doc(db, 'scholarshipApplications', application.applicationId), sanitizeSupabaseData(application), { merge: true }).catch((err) => {
+      console.warn('Supabase scholarshipApplication review write notice:', err);
     });
 
     return application;
