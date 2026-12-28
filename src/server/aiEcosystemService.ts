@@ -231,7 +231,7 @@ export class AiEcosystemService {
       const [products, digitalProducts] = await Promise.all([
         commerceService.getAllProductsForManagement(),
         digitalProductService.getAllProductsForManagement(),
-      ]);
+      ] as const);
 
       const publicProducts = products
         .filter((p) => p.productStatus === 'PUBLISHED')
