@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { db, configureSupabaseTokenProvider } from './src/lib/supabaseRecords';
+import { db, configureSupabaseTokenProvider, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './src/lib/supabaseRecords';
 import { withSupabaseRequestToken, getSupabaseRequestToken } from './src/server/supabaseRequestContext';
 import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from './src/lib/supabaseRecords';
 import { commerceService } from './src/server/commerceService';
@@ -123,6 +123,44 @@ export async function createApp(): Promise<express.Express> {
 
   // Rate Limiting on API endpoints
   app.use('/api', rateLimitMiddleware(apiRateLimiter));
+
+  // Never trust identity or role headers supplied by the browser for management APIs.
+  app.use('/api/management', async (req: Request, res: Response, next) => {
+    try {
+      const authorization = req.headers.authorization || '';
+      const token = authorization.replace(/^Bearer\\s+/i, '').trim();
+      if (!token) return res.status(401).json({ success: false, error: 'Authentication required.' });
+
+      const userResponse = await fetch(SUPABASE_URL + '/auth/v1/user', {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
+      });
+      if (!userResponse.ok) return res.status(401).json({ success: false, error: 'Invalid or expired session.' });
+      const authUser = await userResponse.json() as { id?: string; email?: string };
+      if (!authUser.id) return res.status(401).json({ success: false, error: 'Invalid session identity.' });
+
+      const roleResponse = await fetch(
+        SUPABASE_URL + '/rest/v1/nexovira_user_roles?select=role&user_id=eq.' + encodeURIComponent(authUser.id),
+        { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token } },
+      );
+      if (!roleResponse.ok) return res.status(403).json({ success: false, error: 'Could not verify management permissions.' });
+      const roleRows = await roleResponse.json() as Array<{ role?: string }>;
+      const roleMap: Record<string, string> = {
+        super_admin: 'SUPER_ADMIN', platform_admin: 'ADMIN', content_manager: 'CONTENT_MANAGER',
+        catalog_manager: 'OPERATIONS', academy_manager: 'OPERATIONS', finance_manager: 'FINANCE',
+        support_agent: 'SUPPORT', marketing_manager: 'MODERATOR', analyst: 'STAFF',
+      };
+      const verifiedRole = roleMap[roleRows[0]?.role || ''];
+      if (!verifiedRole) return res.status(403).json({ success: false, error: 'A management role is required.' });
+
+      req.headers['x-user-id'] = authUser.id;
+      req.headers['x-user-email'] = authUser.email || '';
+      req.headers['x-user-role'] = verifiedRole;
+      next();
+    } catch (error) {
+      console.error('Management authentication failed:', error);
+      return res.status(503).json({ success: false, error: 'Could not verify your session. Please try again.' });
+    }
+  });
 
   // High-sensitivity rate limits on financial & management mutations
   app.use('/api/checkout', rateLimitMiddleware(sensitiveActionLimiter));
