@@ -95,7 +95,7 @@ export const ManagementProductsPage: React.FC = () => {
         }
       );
 
-      // 2. Direct client Firestore sync & anti-resurrection tombstone
+      // 2. Direct client Supabase sync & anti-resurrection tombstone
       if (db) {
         await deleteDoc(doc(db, 'products', p.productId)).catch(() => null);
         await setDoc(doc(db, 'tombstones', `product_${p.productId}`), {
@@ -156,7 +156,7 @@ export const ManagementProductsPage: React.FC = () => {
         return;
       }
 
-      // Direct Firestore fallback
+      // Direct Supabase fallback
       if (db) {
         const snap = await getDocs(collection(db, 'products'));
         const list: Product[] = [];
