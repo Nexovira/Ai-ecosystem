@@ -141,7 +141,7 @@ export async function createApp(): Promise<express.Express> {
     const token = tokenMatch?.[1]?.trim();
     const actorIdentityKeys = ['customerId', 'creatorId', 'senderId', 'reviewerId', 'ownerId', 'actorId', 'createdBy', 'updatedBy'];
     const identityKeys = ['userId', ...actorIdentityKeys];
-    const isManagementRoute = req.path.startsWith('/api/management/') || req.path.startsWith('/management/') || req.path.startsWith('/services/management/') || req.path.startsWith('/affiliates/management/');
+    const isManagementRoute = req.path.startsWith('/api/management/') || req.path.startsWith('/management/') || req.path.startsWith('/api/services/management/') || req.path.startsWith('/services/management/') || req.path.startsWith('/api/affiliates/management/') || req.path.startsWith('/affiliates/management/');
     const hasUnverifiedIdentity = identityKeys.some((key) => Boolean(req.body?.[key] || req.query?.[key]));
     if (!token) {
       if (hasUnverifiedIdentity && !/webhook|callback/i.test(req.path)) {
