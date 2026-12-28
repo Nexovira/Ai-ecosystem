@@ -99,6 +99,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally { setLoading(false); setAuthReady(true); }
   }, []);
   useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const accessToken = hash.get("access_token");
+    const refreshToken = hash.get("refresh_token");
+    if (accessToken && refreshToken) {
+      const expiresIn = Number(hash.get("expires_in") || 3600);
+      setSupabaseSession({ access_token: accessToken, refresh_token: refreshToken, token_type: hash.get("token_type") || "bearer", expires_in: expiresIn, expires_at: Math.floor(Date.now() / 1000) + expiresIn });
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+    }
     void syncSession();
     const onStorage = (event: StorageEvent) => { if (event.key === "nexovira_supabase_session") void syncSession(); };
     window.addEventListener("storage", onStorage);
