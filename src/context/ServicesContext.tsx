@@ -15,8 +15,7 @@ import {
 } from '../types/services';
 import { safeApiFetch } from '../lib/apiClient';
 import { db } from "../lib/supabaseRecords";
-import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from "../lib/supabaseRecords";
-import { sanitizeSupabaseData } from '../utils/productNormalization';
+import { doc, getDoc, getDocs, collection, query, where } from "../lib/supabaseRecords";
 
 interface ServicesContextType {
   categories: ServiceCategory[];
