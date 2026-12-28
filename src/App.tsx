@@ -118,6 +118,44 @@ import { ManagementReliabilityPage } from './views/management/ManagementReliabil
 // Common Views
 import { NotFoundPage } from './views/common/NotFoundPage';
 
+const ReferralRedirect: React.FC<{ path: string }> = ({ path }) => {
+  React.useEffect(() => {
+    try {
+      const pathname = path.split('?')[0];
+      const segments = pathname.split('/').filter(Boolean);
+      const affiliateCode = decodeURIComponent(segments[1] || '').trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{3,64}$/.test(affiliateCode)) {
+        window.location.replace('/');
+        return;
+      }
+      // Only allow known internal destinations; never accept an arbitrary redirect URL.
+      const destinations: Record<string, string> = {
+        marketplace: '/marketplace',
+        services: '/services',
+        academy: '/academy',
+        digital: '/digital-products',
+        'digital-products': '/digital-products',
+        affiliate: '/affiliate',
+      };
+      const destination = destinations[(segments[2] || '').toLowerCase()] || '/';
+      const params = new URLSearchParams(window.location.search);
+      params.set('ref', affiliateCode);
+      window.location.replace(`${destination}?${params.toString()}`);
+    } catch (error) {
+      console.error('Unable to process Nexovira referral link:', error);
+      window.location.replace('/');
+    }
+  }, [path]);
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-[#000000] px-4">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="w-8 h-8 border-2 border-[#0682F4] border-t-[#08E6F9] rounded-full animate-spin" />
+        <p className="text-sm font-medium text-[#CCD2D9]">Connecting through your Nexovira referral link...</p>
+      </div>
+    </div>
+  );
+};
+
 const MainRouterView: React.FC = () => {
   const { currentPath, navigate } = useRouter();
 
@@ -170,6 +208,12 @@ const MainRouterView: React.FC = () => {
     return <ExpertProjectDetailPage projectId={projectId} />;
   }
 
+  // Support legacy /services/category/:slug links while using the canonical service route.
+  if (currentPath.startsWith('/services/category/')) {
+    const categorySlug = currentPath.replace('/services/category/', '').split('?')[0];
+    return <ServiceCategoryPage categorySlug={categorySlug} />;
+  }
+
   // Handle Public Expert Profile Route /services/experts/:slugOrId
   if (currentPath.startsWith('/services/experts/')) {
     const slugOrId = currentPath.replace('/services/experts/', '').split('?')[0];
@@ -187,9 +231,9 @@ const MainRouterView: React.FC = () => {
     return <ServiceCategoryPage categorySlug={categorySlug} />;
   }
 
-  // Handle Course Details Route /academy/courses/:slug
-  if (currentPath.startsWith('/academy/courses/')) {
-    const slug = currentPath.replace('/academy/courses/', '').split('?')[0];
+  // Handle Course Details Routes, including the legacy singular URL.
+  if (currentPath.startsWith('/academy/courses/') || currentPath.startsWith('/academy/course/')) {
+    const slug = currentPath.replace('/academy/courses/', '').replace('/academy/course/', '').split('?')[0];
     return <CourseDetailPage slug={slug} />;
   }
 
@@ -205,19 +249,9 @@ const MainRouterView: React.FC = () => {
     return <ScholarshipApplicationPage applicationId={applicationId} />;
   }
 
-  // Handle Public Affiliate Referral Links /r/:affiliateCode or /r/:affiliateCode/:destination
+  // Process referral URLs once, preserve attribution, and redirect only to allowlisted pages.
   if (currentPath.startsWith('/r/')) {
-    if (typeof window !== 'undefined') {
-      window.location.href = currentPath;
-    }
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center bg-[#000000]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-[#0682F4] border-t-[#08E6F9] rounded-full animate-spin" />
-          <p className="text-sm font-medium text-[#CCD2D9]">Connecting through verified Nexovira referral link...</p>
-        </div>
-      </div>
-    );
+    return <ReferralRedirect path={currentPath} />;
   }
 
   switch (currentPath.split('?')[0]) {
@@ -340,6 +374,7 @@ const MainRouterView: React.FC = () => {
 
     // Phase 11: Advanced Management System Routes
     case '/management':
+    case '/management/hub':
       return <ManagementHubPage />;
 
     case '/management/users':
