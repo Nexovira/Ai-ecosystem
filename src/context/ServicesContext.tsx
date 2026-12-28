@@ -460,83 +460,32 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Submit Project Request
   const submitProjectRequest = useCallback(
     async (payload: ServiceRequestSubmissionPayload): Promise<{ success: boolean; request?: ProjectRequest; error?: string }> => {
-      if (!user) {
-        return { success: false, error: 'Please sign in or create an account to start your project.' };
-      }
+      if (!user) return { success: false, error: 'Please sign in or create an account to start your project.' };
       try {
-        const res = await safeApiFetch('/api/services/requests', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            ...payload,
-            customerId: user.uid,
-            contactName: payload.contactName || profile?.fullName || user.displayName || 'Client',
-            contactEmail: payload.contactEmail || user.email || '',
-          }),
-        });
-
-        const resAny = res as any;
-        const resData = res.data as any;
-        const reqObj: ProjectRequest | undefined = resData?.request || resData?.data?.request || resAny?.request;
-
-        if (res.success && reqObj) {
-          setCustomerRequests((prev) => [reqObj, ...prev.filter(r => r.requestId !== reqObj.requestId)]);
-          return { success: true, request: reqObj };
-        }
-
-        // Dual-Layer fallback: if API returned a server error (e.g. 500/502/504), write to Supabase directly
-        if (db && (!res.success || res.status >= 500)) {
-          try {
-            console.warn('API returned server response status ' + res.status + '; attempting direct Supabase persistence fallback...');
-            const year = new Date().getFullYear();
-            const randomHex = Math.floor(100000 + Math.random() * 900000);
-            const requestReference = `NXR-REQ-${year}-${randomHex}`;
-            const requestId = `req-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-            const now = new Date().toISOString();
-
-            const fallbackRequest: ProjectRequest = {
-              requestId,
-              requestReference,
+        const res = await safeApiFetch<{ success: boolean; request?: ProjectRequest; error?: string }>(
+          '/api/services/requests',
+          {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              ...payload,
               customerId: user.uid,
-              customerName: payload.contactName || profile?.fullName || user.displayName || 'Client',
-              customerEmail: payload.contactEmail || user.email || '',
-              customerPhone: payload.contactPhone || '',
-              categoryId: payload.categoryId,
-              categoryName: categories.find(c => c.id === payload.categoryId || c.slug === payload.categoryId)?.name || 'Digital Services',
-              categorySlug: categories.find(c => c.id === payload.categoryId || c.slug === payload.categoryId)?.slug || payload.categoryId,
-              projectTitle: payload.projectTitle.trim(),
-              description: payload.description.trim(),
-              goals: payload.goals.trim(),
-              requiredSkills: Array.isArray(payload.requiredSkills) ? payload.requiredSkills.slice(0, 15) : [],
-              budgetMin: Number(payload.budgetMin) || 0,
-              budgetMax: Number(payload.budgetMax) || 0,
-              currency: (payload.currency || 'NGN').toUpperCase().trim(),
-              preferredTimeline: payload.preferredTimeline || 'Flexible',
-              priority: payload.priority || 'MEDIUM',
-              attachments: (payload.attachments || []).slice(0, 5),
-              additionalNotes: payload.additionalNotes || '',
-              status: 'SUBMITTED',
-              preferredExpertId: payload.preferredExpertId || '',
-              createdBy: user.uid,
-              createdAt: now,
-              updatedAt: now,
-            };
-
-            await setDoc(doc(db, 'projectRequests', requestId), sanitizeSupabaseData(fallbackRequest));
-            setCustomerRequests((prev) => [fallbackRequest, ...prev]);
-            return { success: true, request: fallbackRequest };
-          } catch (directErr) {
-            console.error('Direct Supabase submission fallback failed:', directErr);
+              contactName: payload.contactName || profile?.fullName || user.displayName || 'Client',
+              contactEmail: payload.contactEmail || user.email || '',
+            }),
           }
+        );
+        const request = res.data?.request;
+        if (res.success && res.data?.success && request) {
+          setCustomerRequests((previous) => [request, ...previous.filter((item) => item.requestId !== request.requestId)]);
+          return { success: true, request };
         }
-
-        const errorMsg = res.error || resAny?.message || resData?.message || 'Failed to submit request';
-        return { success: false, error: errorMsg };
+        return { success: false, error: res.data?.error || res.error || 'Failed to submit request.' };
       } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Network error' };
       }
     },
-    [user, profile, categories, getAuthHeaders]
+    [user, profile, getAuthHeaders]
   );
 
   // Get Single Request Detail
