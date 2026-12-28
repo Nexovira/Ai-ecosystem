@@ -351,7 +351,7 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     setFeedback(null);
 
     try {
-      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string; success?: boolean }>(
+      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string }>(
         `/api/management/digital-products/categories/${deleteCategoryTarget.id}`,
         {
           method: 'DELETE',
