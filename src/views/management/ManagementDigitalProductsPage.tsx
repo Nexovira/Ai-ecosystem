@@ -251,21 +251,12 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         createdAt: editingProduct.createdAt || new Date().toISOString(),
       };
 
-      // 1. Authoritative direct Firestore persistence (so data NEVER disappears)
-      await setDoc(doc(db, 'digitalProducts', productId), sanitizeFirestoreData(payload), { merge: true }).catch((fsErr) => {
-        console.warn('Direct Firestore digital product write warning:', fsErr);
-      });
-
-      // 2. Safe backend API communication
-      const res = await safeApiFetch(url, {
+      const res = await safeApiFetch<{ success?: boolean; message?: string; error?: string }>(url, {
         method,
         headers: getHeaders(),
         body: JSON.stringify(payload),
       });
-
-      if (!res.success && res.status >= 400) {
-        console.warn('API returned notice on product save:', res.error);
-      }
+      if (!res.success) throw new Error(res.error || res.message || 'Digital product save failed.');
 
       setFeedback({
         type: 'success',
@@ -292,22 +283,8 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     try {
       const isPermanent = deleteMode === 'PERMANENT';
 
-      // 1. Authoritative direct Firestore deletion & tombstone
-      if (db) {
-        if (isPermanent) {
-          await deleteDoc(doc(db, 'digitalProducts', deleteProductTarget.productId)).catch(() => {});
-          await setDoc(doc(db, 'tombstones', `digital_product_${deleteProductTarget.productId}`), {
-            entityType: 'digital_product',
-            entityId: deleteProductTarget.productId,
-            deletedAt: new Date().toISOString(),
-            deletedBy: user.email || 'admin',
-          }).catch(() => {});
-        } else {
-          await setDoc(doc(db, 'digitalProducts', deleteProductTarget.productId), { status: 'ARCHIVED' }, { merge: true }).catch(() => {});
-        }
-      }
+      const isPermanent = deleteMode === 'PERMANENT';
 
-      // 2. Safe API call
       const res = await safeApiFetch<{ success: boolean; error?: string; mode?: string; reason?: string }>(
         `/api/management/digital-products/${deleteProductTarget.productId}?permanent=${isPermanent}`,
         {
@@ -315,6 +292,8 @@ export const ManagementDigitalProductsPage: React.FC = () => {
           headers: getHeaders(),
         }
       );
+
+      if (!res.success) throw new Error(res.error || res.message || 'Digital product deletion failed.');
 
       const notice = (res.data?.mode === 'PERMANENT' || isPermanent)
         ? `Publication "${deleteProductTarget.title}" was permanently deleted.`
