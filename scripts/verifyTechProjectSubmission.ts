@@ -1,14 +1,14 @@
-import { db } from '../src/lib/firebase';
-import { doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from "../src/lib/supabaseRecords";
+import { doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from "../src/lib/supabaseRecords";
 import { servicesService } from '../src/server/servicesService';
 import { ServiceRequestSubmissionPayload } from '../src/types/services';
-import firebaseConfig from '../firebase-applet-config.json';
+import SupabaseConfig from '../Supabase-applet-config.json';
 
 async function runTechProjectAudit() {
   console.log('================================================================');
   console.log('NEXOVIRA TECH PROJECT SUBMISSION PRODUCTION VERIFICATION');
-  console.log(`Target Project: ${firebaseConfig.projectId}`);
-  console.log(`Target Database: ${firebaseConfig.firestoreDatabaseId}`);
+  console.log(`Target Project: ${SupabaseConfig.projectId}`);
+  console.log(`Target Database: ${SupabaseConfig.SupabaseDatabaseId}`);
   console.log('================================================================');
 
   let passed = 0;
@@ -87,9 +87,9 @@ async function runTechProjectAudit() {
     const validSubmission: ServiceRequestSubmissionPayload = {
       categoryId: 'cat-web-development',
       projectTitle: 'Nexovira Cloud Portal & Enterprise Architecture',
-      description: 'We require a scalable web application with modern security, Firebase persistence, and real-time operations telemetry.',
+      description: 'We require a scalable web application with modern security, Supabase persistence, and real-time operations telemetry.',
       goals: 'Expand commercial digital footprint across West Africa with 99.9% uptime and zero-loss transactions.',
-      requiredSkills: ['React', 'TypeScript', 'Cloud Infrastructure', 'Firebase'],
+      requiredSkills: ['React', 'TypeScript', 'Cloud Infrastructure', 'Supabase'],
       budgetMin: 1200000,
       budgetMax: 2500000,
       currency: 'NGN',
@@ -116,13 +116,13 @@ async function runTechProjectAudit() {
     if (submitRes.request) {
       createdRequestId = submitRes.request.requestId;
 
-      // 3. Inspect Production Firestore directly
+      // 3. Inspect Production Supabase directly
       console.log('\n--- 3. DIRECT PRODUCTION FIRESTORE DOCUMENT VERIFICATION ---');
       const docRef = doc(db, 'projectRequests', createdRequestId);
       const docSnap = await getDoc(docRef);
 
       assert(
-        'Firestore Document Exists',
+        'Supabase Document Exists',
         docSnap.exists(),
         `Document path: projectRequests/${createdRequestId}`
       );
@@ -215,9 +215,9 @@ async function runTechProjectAudit() {
 
       const cancelledDoc = await getDoc(docRef);
       assert(
-        'Cancelled Status Persisted to Firestore',
+        'Cancelled Status Persisted to Supabase',
         cancelledDoc.data()?.status === 'CANCELLED',
-        `Current Firestore status: ${cancelledDoc.data()?.status}`
+        `Current Supabase status: ${cancelledDoc.data()?.status}`
       );
     }
   } catch (err) {
