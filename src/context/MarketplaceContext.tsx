@@ -8,8 +8,8 @@ import {
   query,
   where,
   serverTimestamp,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+} from "../lib/supabaseRecords";
+import { db } from "../lib/supabaseRecords";
 import { useAuth } from './AuthContext';
 import {
   Product,
