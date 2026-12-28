@@ -466,114 +466,102 @@ export class DigitalProductService {
     isAdmin = false
   ): Promise<DigitalProduct> {
     await this.init();
+    if (!isAdmin) throw new Error('Only Nexovira administrators can update digital products.');
 
-    let product = this.productsCache.get(productId);
-    if (!product && db) {
-      try {
-        const snap = await getDoc(doc(db, 'digitalProducts', productId));
-        if (snap.exists()) {
-          product = snap.data() as DigitalProduct;
-          if (!product.productId) product.productId = snap.id;
-          this.productsCache.set(product.productId, product);
-        }
-      } catch (err) {
-        console.warn('Direct Supabase fetch for digital product update check:', err);
+    let existing = this.productsCache.get(productId);
+    if (!existing) {
+      const snap = await getDoc(doc(db, 'digitalProducts', productId));
+      if (snap.exists()) {
+        existing = snap.data() as DigitalProduct;
+        if (!existing.productId) existing.productId = snap.id;
       }
     }
+    if (!existing) throw new Error('Digital product not found.');
 
-    if (!product) {
-      throw new Error('Digital product not found.');
-    }
-
-    // IDOR Protection: Owner or Admin only
-    if (!isAdmin && product.creatorId !== creatorId && product.creatorId !== `seller-${creatorId}`) {
-      throw new Error('Forbidden: You do not own this digital product.');
-    }
-
+    const product: DigitalProduct = {
+      ...existing,
+      fileMetadata: { ...existing.fileMetadata },
+      previewInfo: { ...existing.previewInfo },
+    };
     const now = new Date().toISOString();
 
-    if (input.title !== undefined) product.title = sanitizeText(input.title);
+    if (input.title !== undefined) {
+      if (input.title.trim().length < 3) throw new Error('Digital product title must be at least 3 characters long.');
+      product.title = sanitizeText(input.title);
+    }
     if (input.shortDescription !== undefined) product.shortDescription = sanitizeText(input.shortDescription);
-    if (input.description !== undefined) product.description = sanitizeText(input.description);
-    if (input.coverImage !== undefined) product.coverImage = input.coverImage;
+    if (input.description !== undefined) {
+      if (input.description.trim().length < 20) throw new Error('Detailed description must be at least 20 characters long.');
+      product.description = sanitizeText(input.description);
+    }
+    if (input.coverImage !== undefined) {
+      const coverImage = input.coverImage.trim();
+      try {
+        if (new URL(coverImage).protocol !== 'https:') throw new Error('HTTPS is required.');
+      } catch {
+        throw new Error('Enter a valid HTTPS cover image URL.');
+      }
+      product.coverImage = coverImage;
+    }
     if (input.productType !== undefined) product.productType = input.productType;
-    if (input.publuuUrl !== undefined) product.publuuUrl = input.publuuUrl.trim();
-    if (input.externalReadingUrl !== undefined) product.externalReadingUrl = input.externalReadingUrl.trim();
+    if (input.publuuUrl !== undefined) product.publuuUrl = input.publuuUrl.trim() || undefined;
+    if (input.externalReadingUrl !== undefined) product.externalReadingUrl = input.externalReadingUrl.trim() || undefined;
 
-    if (input.price !== undefined) {
-      product.price = Math.max(0, Math.round(Number(input.price) || 0));
-      product.isFree = product.price === 0;
+    if (input.price !== undefined || input.isFree !== undefined) {
+      const requestedPrice = input.price !== undefined ? Number(input.price) : product.price;
+      const isFree = input.isFree ?? product.isFree;
+      if (isFree) {
+        if (input.price !== undefined && requestedPrice > 0) throw new Error('A free digital product cannot also have a sale price.');
+        product.price = 0;
+        product.isFree = true;
+      } else {
+        if (!Number.isFinite(requestedPrice) || requestedPrice <= 0) throw new Error('Set a sale price greater than zero, or explicitly mark the product as free.');
+        product.price = Math.round(requestedPrice);
+        product.isFree = false;
+      }
     }
 
     if (input.downloadLimit !== undefined) product.downloadLimit = input.downloadLimit;
     if (input.affiliateEligible !== undefined) product.affiliateEligible = Boolean(input.affiliateEligible);
     if (input.commissionRate !== undefined) product.commissionRate = input.commissionRate;
+    if (product.affiliateEligible && (!Number.isFinite(Number(product.commissionRate)) || Number(product.commissionRate) <= 0 || Number(product.commissionRate) > 100)) {
+      throw new Error('Set a valid affiliate commission rate between 0 and 100 percent.');
+    }
+    if (!product.affiliateEligible) product.commissionRate = 0;
 
-    // Secure File Replacement (Preserves purchases, updates metadata & version)
     if (input.fileMetadata !== undefined) {
-      product.fileMetadata = {
-        ...product.fileMetadata,
-        ...input.fileMetadata,
-      };
-      if (input.storagePath) {
-        product.storagePath = input.storagePath;
+      product.fileMetadata = { ...product.fileMetadata, ...input.fileMetadata };
+      if (!product.fileMetadata.fileName || !product.fileMetadata.fileType || !product.fileMetadata.mimeType || !product.fileMetadata.version || !Number.isFinite(Number(product.fileMetadata.fileSize)) || Number(product.fileMetadata.fileSize) <= 0) {
+        throw new Error('Provide the actual file name, size, type, MIME type and version before saving.');
       }
+      if (input.storagePath !== undefined) product.storagePath = input.storagePath;
     }
-
-    if (input.externalFileUrl !== undefined) {
-      product.externalFileUrl = input.externalFileUrl.trim() || undefined;
-    }
-
-    if (input.previewInfo !== undefined) {
-      product.previewInfo = {
-        ...product.previewInfo,
-        ...input.previewInfo,
-      };
-    }
+    if (input.externalFileUrl !== undefined) product.externalFileUrl = input.externalFileUrl.trim() || undefined;
+    if (input.previewInfo !== undefined) product.previewInfo = { ...product.previewInfo, ...input.previewInfo };
 
     if (input.categorySlug !== undefined) {
-      const cat = await this.getCategoryBySlug(input.categorySlug);
-      if (cat) {
-        product.category = cat.id;
-        product.categorySlug = cat.slug;
-        product.categoryName = cat.name;
-      }
+      const category = await this.getCategoryBySlug(input.categorySlug);
+      if (!category || !category.isActive) throw new Error('Select an active digital product category before saving.');
+      product.category = category.id;
+      product.categorySlug = category.slug;
+      product.categoryName = category.name;
     }
 
-    // Status changes: Sellers can submit for review or unpublish; Admins can do any
     if (input.status !== undefined) {
-      if (isAdmin) {
-        product.status = input.status;
-        if (input.status === 'PUBLISHED' && !product.publishedAt) {
-          product.publishedAt = now;
-        }
-      } else {
-        if (input.status === 'PENDING_REVIEW' || input.status === 'UNPUBLISHED' || input.status === 'DRAFT') {
-          product.status = input.status;
-        }
-      }
-    }
-
-    if (input.visibility !== undefined) {
+      product.status = input.status;
+      if (input.status === 'PUBLISHED' && !product.publishedAt) product.publishedAt = now;
+      product.visibility = input.visibility ?? (input.status === 'PUBLISHED' ? 'PUBLIC' : 'PRIVATE');
+    } else if (input.visibility !== undefined) {
       product.visibility = input.visibility;
     }
 
+    if (product.status === 'PUBLISHED' && !product.isFree && (!Number.isFinite(product.price) || product.price <= 0)) {
+      throw new Error('A paid digital product needs a valid price before it can be published.');
+    }
     product.updatedAt = now;
 
-    if (db) {
-      try {
-        await updateDoc(
-          doc(db, 'digitalProducts', productId),
-          sanitizeSupabaseData({
-            ...product,
-            updatedAt: now,
-          })
-        ).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
+    await updateDoc(doc(db, 'digitalProducts', productId), sanitizeSupabaseData(product));
+    this.productsCache.set(productId, product);
     return product;
   }
 
