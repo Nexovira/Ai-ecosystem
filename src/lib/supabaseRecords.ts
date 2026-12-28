@@ -65,12 +65,17 @@ export function limit(count: number): Constraint { return { kind: "limit", count
 export const serverTimestamp = () => new Date().toISOString();
 export function query(ref: Ref, ...constraints: Constraint[]): Ref { return { ...ref, constraints }; }
 function isPublic(payload: any, collectionPath: string) {
+  const collectionName = collectionPath.split("/").filter(Boolean).pop() || "";
+  const publicCollections = new Set([
+    "products", "categories", "serviceCategories", "courseCategories", "digitalProductCategories",
+    "experts", "courses", "digitalProducts", "affiliateOffers", "eligibleOffers",
+  ]);
+  if (!publicCollections.has(collectionName)) return false;
   if (payload?.isPublic === false || payload?.published === false || payload?.isPublished === false || payload?.isActive === false || payload?.isApproved === false) return false;
   if (payload?.isPublic === true || payload?.published === true || payload?.isPublished === true) return true;
-  const collectionName = collectionPath.split("/").filter(Boolean).pop() || "";
   const status = String(payload?.status ?? payload?.publicationStatus ?? payload?.productStatus ?? payload?.courseStatus ?? payload?.verificationStatus ?? "").toUpperCase();
   if (collectionName === "products") return status === "PUBLISHED" && payload?.isApproved !== false;
-  if (["categories", "serviceCategories", "courseCategories"].includes(collectionName)) return payload?.isActive === true;
+  if (["categories", "serviceCategories", "courseCategories", "digitalProductCategories"].includes(collectionName)) return payload?.isActive === true;
   if (collectionName === "experts") return payload?.profileVisibility === "PUBLIC" && (payload?.verificationStatus === "VERIFIED" || payload?.isVerified === true);
   if (["courses", "digitalProducts"].includes(collectionName)) return status === "PUBLISHED";
   if (["affiliateOffers", "eligibleOffers"].includes(collectionName)) return status === "ACTIVE" && payload?.isActive !== false;
