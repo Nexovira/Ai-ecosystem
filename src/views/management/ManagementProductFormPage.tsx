@@ -612,6 +612,7 @@ export const ManagementProductFormPage: React.FC<ManagementProductFormPageProps>
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full bg-[#01213D] text-white text-sm px-4 py-2.5 rounded-lg border border-[#0682F4]/30 focus:border-[#08E6F9] focus:outline-none"
                 >
+                  <option value="" disabled>Select a category</option>
                   {categories.map((c) => (
                     <option key={c.categoryId} value={c.name}>
                       {c.name}
