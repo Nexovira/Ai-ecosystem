@@ -1,4 +1,4 @@
-import { db, auth } from '../lib/firebase';
+import { db, auth } from "../lib/supabaseRecords";
 import {
   collection,
   doc,
@@ -7,7 +7,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
-} from 'firebase/firestore';
+} from "../lib/supabaseRecords";
 import {
   AffiliateStatus,
   AffiliateApplication,
