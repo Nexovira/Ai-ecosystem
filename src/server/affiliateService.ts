@@ -24,7 +24,7 @@ import {
 } from '../types/affiliate';
 import { notificationService } from './notificationService';
 import { walletService } from './walletService';
-import { sanitizeFirestoreData } from '../utils/productNormalization';
+import { sanitizeSupabaseData } from '../utils/productNormalization';
 
 class AffiliateService {
   private applications: Map<string, AffiliateApplication> = new Map();
@@ -109,7 +109,7 @@ class AffiliateService {
 
     try {
       if (db) {
-        // Sync applications from Firestore single source of truth
+        // Sync applications from Supabase single source of truth
         const appSnap = await getDocs(collection(db, 'affiliateApplications')).catch(() => null);
         if (appSnap && !appSnap.empty) {
           appSnap.forEach((docSnap) => {
@@ -119,7 +119,7 @@ class AffiliateService {
           });
         }
 
-        // Sync affiliate profiles from Firestore
+        // Sync affiliate profiles from Supabase
         const affSnap = await getDocs(collection(db, 'affiliateProfiles')).catch(() => null);
         if (affSnap && !affSnap.empty) {
           affSnap.forEach((docSnap) => {
@@ -131,7 +131,7 @@ class AffiliateService {
           });
         }
 
-        // Sync commissions from Firestore
+        // Sync commissions from Supabase
         const commSnap = await getDocs(collection(db, 'affiliateCommissions')).catch(() => null);
         if (commSnap && !commSnap.empty) {
           commSnap.forEach((docSnap) => {
@@ -141,7 +141,7 @@ class AffiliateService {
           });
         }
 
-        // Sync payouts from Firestore
+        // Sync payouts from Supabase
         const paySnap = await getDocs(collection(db, 'affiliatePayouts')).catch(() => null);
         if (paySnap && !paySnap.empty) {
           paySnap.forEach((docSnap) => {
@@ -152,7 +152,7 @@ class AffiliateService {
         }
       }
     } catch (err) {
-      console.warn('Firestore affiliate initialization notice:', err);
+      console.warn('Supabase affiliate initialization notice:', err);
     }
   }
 
@@ -215,9 +215,9 @@ class AffiliateService {
 
     if (db) {
       try {
-        await setDoc(doc(db, 'affiliateApplications', applicationId), sanitizeFirestoreData(application));
+        await setDoc(doc(db, 'affiliateApplications', applicationId), sanitizeSupabaseData(application));
       } catch (err) {
-        console.warn('Firestore setDoc affiliateApplications notice:', err);
+        console.warn('Supabase setDoc affiliateApplications notice:', err);
       }
     }
 
@@ -312,14 +312,14 @@ class AffiliateService {
 
       if (db) {
         try {
-          await setDoc(doc(db, 'affiliateProfiles', affId), sanitizeFirestoreData(profile));
+          await setDoc(doc(db, 'affiliateProfiles', affId), sanitizeSupabaseData(profile));
 
-          // Also mark user record in Firestore as having affiliate role and capability
+          // Also mark user record in Supabase as having affiliate role and capability
           const existingUserDoc = await getDoc(doc(db, 'users', application.userId)).catch(() => null);
           if (existingUserDoc && existingUserDoc.exists()) {
             await setDoc(
               doc(db, 'users', application.userId),
-              sanitizeFirestoreData({
+              sanitizeSupabaseData({
                 role: 'AFFILIATE',
                 pendingRole: null,
                 roleApplicationId: application.applicationId,
@@ -330,7 +330,7 @@ class AffiliateService {
           } else {
             await setDoc(
               doc(db, 'users', application.userId),
-              sanitizeFirestoreData({
+              sanitizeSupabaseData({
                 userId: application.userId,
                 fullName: application.fullName,
                 email: application.email,
@@ -345,7 +345,7 @@ class AffiliateService {
             );
           }
         } catch (err) {
-          console.warn('Firestore affiliateProfiles write notice:', err);
+          console.warn('Supabase affiliateProfiles write notice:', err);
         }
       }
     }
@@ -354,7 +354,7 @@ class AffiliateService {
       try {
         await updateDoc(
           doc(db, 'affiliateApplications', application.applicationId),
-          sanitizeFirestoreData({
+          sanitizeSupabaseData({
             status: application.status,
             reviewedBy: application.reviewedBy,
             reviewedDate: application.reviewedDate,
@@ -363,7 +363,7 @@ class AffiliateService {
           })
         );
       } catch (err) {
-        console.warn('Firestore affiliateApplications update notice:', err);
+        console.warn('Supabase affiliateApplications update notice:', err);
       }
     }
 
