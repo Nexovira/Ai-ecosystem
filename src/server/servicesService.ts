@@ -11,7 +11,7 @@ import {
   orderBy,
   serverTimestamp,
   limit as firestoreLimit,
-} from 'firebase/firestore';
+} from "../lib/supabaseRecords";
 import {
   ServiceCategory,
   ExpertProfile,
@@ -29,7 +29,7 @@ import {
 } from '../types/services';
 import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
 
-import { db } from '../lib/firebase';
+import { db } from "../lib/supabaseRecords";
 import { notificationService } from './notificationService';
 import { sanitizeFirestoreData } from '../utils/productNormalization';
 import { antiResurrectionService } from './antiResurrectionService';
