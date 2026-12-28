@@ -2,8 +2,9 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { db } from './src/lib/firebase';
-import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db, configureSupabaseTokenProvider } from './src/lib/supabaseRecords';
+import { withSupabaseRequestToken, getSupabaseRequestToken } from './src/server/supabaseRequestContext';
+import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from './src/lib/supabaseRecords';
 import { commerceService } from './src/server/commerceService';
 import { servicesService } from './src/server/servicesService';
 import { academyService } from './src/server/academyService';
@@ -54,6 +55,12 @@ function getCookie(req: Request, name: string): string | undefined {
 
 export async function createApp(): Promise<express.Express> {
   const app = express();
+  configureSupabaseTokenProvider(getSupabaseRequestToken);
+  app.use((req: Request, _res: Response, next) => {
+    const authorization = req.headers.authorization || '';
+    const token = authorization.replace(/^Bearer\\s+/i, '').trim() || null;
+    withSupabaseRequestToken(token, next);
+  });
 
   // Middleware to preserve raw body for Webhook HMAC validation
   app.use(
