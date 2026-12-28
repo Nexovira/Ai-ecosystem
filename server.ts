@@ -124,13 +124,20 @@ export async function createApp(): Promise<express.Express> {
   // Rate Limiting on API endpoints
   app.use('/api', rateLimitMiddleware(apiRateLimiter));
 
-  // Never trust identity or role headers supplied by the browser for management APIs.
-  app.use('/api/management', async (req: Request, res: Response, next) => {
-    try {
-      const authorization = req.headers.authorization || '';
-      const token = authorization.replace(/^Bearer\\s+/i, '').trim();
-      if (!token) return res.status(401).json({ success: false, error: 'Authentication required.' });
+  // Never trust identity or role headers supplied by the browser. Verify every API bearer token
+  // before exposing identity to route handlers, including legacy management endpoints.
+  app.use('/api', async (req: Request, res: Response, next) => {
+    delete req.headers['x-user-id'];
+    delete req.headers['x-user-email'];
+    delete req.headers['x-user-role'];
+    delete req.headers['x-user-name'];
 
+    const authorization = req.headers.authorization || '';
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    const token = tokenMatch?.[1]?.trim();
+    if (!token) return next();
+
+    try {
       const userResponse = await fetch(SUPABASE_URL + '/auth/v1/user', {
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
       });
@@ -138,26 +145,29 @@ export async function createApp(): Promise<express.Express> {
       const authUser = await userResponse.json() as { id?: string; email?: string };
       if (!authUser.id) return res.status(401).json({ success: false, error: 'Invalid session identity.' });
 
+      req.headers['x-user-id'] = authUser.id;
+      req.headers['x-user-email'] = authUser.email || '';
+
       const roleResponse = await fetch(
         SUPABASE_URL + '/rest/v1/nexovira_user_roles?select=role&user_id=eq.' + encodeURIComponent(authUser.id),
         { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token } },
       );
-      if (!roleResponse.ok) return res.status(403).json({ success: false, error: 'Could not verify management permissions.' });
+      if (!roleResponse.ok) {
+        console.warn('Could not resolve Supabase role for authenticated API request:', roleResponse.status);
+        req.headers['x-user-role'] = '';
+        return next();
+      }
+
       const roleRows = await roleResponse.json() as Array<{ role?: string }>;
       const roleMap: Record<string, string> = {
         super_admin: 'SUPER_ADMIN', platform_admin: 'ADMIN', content_manager: 'CONTENT_MANAGER',
         catalog_manager: 'OPERATIONS', academy_manager: 'OPERATIONS', finance_manager: 'FINANCE',
         support_agent: 'SUPPORT', marketing_manager: 'MODERATOR', analyst: 'STAFF',
       };
-      const verifiedRole = roleMap[roleRows[0]?.role || ''];
-      if (!verifiedRole) return res.status(403).json({ success: false, error: 'A management role is required.' });
-
-      req.headers['x-user-id'] = authUser.id;
-      req.headers['x-user-email'] = authUser.email || '';
-      req.headers['x-user-role'] = verifiedRole;
-      next();
+      req.headers['x-user-role'] = roleMap[roleRows[0]?.role || ''] || 'CUSTOMER';
+      return next();
     } catch (error) {
-      console.error('Management authentication failed:', error);
+      console.error('Supabase API authentication failed:', error);
       return res.status(503).json({ success: false, error: 'Could not verify your session. Please try again.' });
     }
   });
