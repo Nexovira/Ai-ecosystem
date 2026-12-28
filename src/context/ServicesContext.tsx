@@ -13,7 +13,6 @@ import {
   NotificationEvent,
   AiProjectAnalysisResult,
 } from '../types/services';
-import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
 import { safeApiFetch } from '../lib/apiClient';
 import { db } from "../lib/supabaseRecords";
 import { doc, setDoc, getDoc, getDocs, collection, query, where, deleteDoc } from "../lib/supabaseRecords";
@@ -208,11 +207,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 availabilityStatus: exp.availabilityStatus,
                 profileVisibility: exp.profileVisibility,
                 verificationStatus: exp.verificationStatus,
-                rating: exp.rating || 5,
-                yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 5,
+                rating: exp.rating || 0,
+                yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 0,
                 completedProjectsCount: exp.completedProjectsCount || 0,
                 location: exp.location,
-                languages: exp.languages || ['English'],
+                languages: exp.languages || [],
                 portfolioLinks: exp.portfolioLinks || [],
                 profileImage: exp.profileImage || '',
                 createdAt: typeof exp.createdAt === 'string' ? exp.createdAt : new Date().toISOString(),
@@ -244,11 +243,11 @@ export const ServicesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   availabilityStatus: exp.availabilityStatus,
                   profileVisibility: exp.profileVisibility,
                   verificationStatus: exp.verificationStatus,
-                  rating: exp.rating || 5,
-                  yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 5,
+                  rating: exp.rating || 0,
+                  yearsOfExperience: typeof exp.yearsOfExperience === 'number' ? exp.yearsOfExperience : 0,
                   completedProjectsCount: exp.completedProjectsCount || 0,
                   location: exp.location,
-                  languages: exp.languages || ['English'],
+                  languages: exp.languages || [],
                   portfolioLinks: exp.portfolioLinks || [],
                   profileImage: exp.profileImage || '',
                   createdAt: typeof exp.createdAt === 'string' ? exp.createdAt : new Date().toISOString(),
