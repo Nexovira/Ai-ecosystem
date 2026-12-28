@@ -350,7 +350,14 @@ export class DigitalProductService {
 
   public async getProductById(productId: string): Promise<DigitalProduct | null> {
     await this.init();
-    return this.productsCache.get(productId) || null;
+    const cached = this.productsCache.get(productId);
+    if (cached) return cached;
+    const snapshot = await getDoc(doc(db, 'digitalProducts', productId));
+    if (!snapshot.exists()) return null;
+    const product = snapshot.data() as DigitalProduct;
+    if (!product.productId) product.productId = snapshot.id;
+    this.productsCache.set(product.productId, product);
+    return product;
   }
 
   // ==========================================
@@ -832,24 +839,18 @@ export class DigitalProductService {
   public async revokeEntitlement(entitlementId: string, reason: string): Promise<boolean> {
     await this.init();
 
-    const entitlement = this.entitlementsCache.get(entitlementId);
+    const cached = this.entitlementsCache.get(entitlementId);
+    const snapshot = cached ? null : await getDoc(doc(db, 'digitalEntitlements', entitlementId));
+    const entitlement = cached || (snapshot?.exists() ? snapshot.data() as DigitalEntitlement : null);
     if (!entitlement) return false;
 
     const now = new Date().toISOString();
-    entitlement.status = 'REVOKED';
-    entitlement.revokedAt = now;
-
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'digitalEntitlements', entitlementId), {
-          status: 'REVOKED',
-          revokedAt: now,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
+    const revoked: DigitalEntitlement = { ...entitlement, status: 'REVOKED', revokedAt: now };
+    await updateDoc(doc(db, 'digitalEntitlements', entitlementId), {
+      status: 'REVOKED',
+      revokedAt: now,
+    });
+    this.entitlementsCache.set(entitlementId, revoked);
     return true;
   }
 
@@ -1011,7 +1012,7 @@ export class DigitalProductService {
   ): Promise<DigitalProductReport> {
     await this.init();
 
-    const product = this.productsCache.get(productId);
+    const product = await this.getProductById(productId);
     if (!product) {
       throw new Error('Digital product not found.');
     }
@@ -1028,16 +1029,8 @@ export class DigitalProductService {
       createdAt: new Date().toISOString(),
     };
 
+    await setDoc(doc(db, 'digitalProductReports', reportId), report);
     this.reportsCache.unshift(report);
-
-    if (db) {
-      try {
-        await setDoc(doc(db, 'digitalProductReports', reportId), report).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
     return report;
   }
 
