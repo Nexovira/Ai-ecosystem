@@ -3142,7 +3142,7 @@ Respond with a strictly valid JSON object matching this schema:
 
   /**
    * POST /api/management/products
-   * Create or update a marketplace catalog product with Firestore persistence.
+   * Create or update a marketplace catalog product with Supabase persistence.
    */
   app.post(['/api/management/products', '/management/products'], async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
@@ -6012,14 +6012,14 @@ Respond with a strictly valid JSON object matching this schema:
 
   /**
    * Deep Diagnostics Probe
-   * Inspects Firestore read/write, Wallet subsystem, Commerce/Catalog subsystem, and Affiliate readiness.
+   * Inspects Supabase read/write, Wallet subsystem, Commerce/Catalog subsystem, and Affiliate readiness.
    * Completely safe and non-destructive; never returns secret credentials or API keys.
    */
   app.get('/api/health/deep', async (_req: Request, res: Response) => {
     const startTime = Date.now();
     const checks: Record<string, { status: 'HEALTHY' | 'DEGRADED' | 'DOWN'; latencyMs?: number; message?: string }> = {};
 
-    // 1. Firestore Read/Write verification
+    // 1. Supabase Read/Write verification
     try {
       const fsStart = Date.now();
       const probeDocRef = doc(db, 'system', 'healthcheck');
@@ -6032,13 +6032,13 @@ Respond with a strictly valid JSON object matching this schema:
       checks.supabase = {
         status: probeSnap.exists() ? 'HEALTHY' : 'DEGRADED',
         latencyMs: Date.now() - fsStart,
-        message: 'Firestore connection and read/write verified on authoritative database',
+        message: 'Supabase connection and read/write verified on authoritative database',
       };
     } catch (err: unknown) {
       checks.supabase = {
         status: 'DOWN',
         latencyMs: Date.now() - startTime,
-        message: err instanceof Error ? err.message : 'Firestore probe failed',
+        message: err instanceof Error ? err.message : 'Supabase probe failed',
       };
     }
 
