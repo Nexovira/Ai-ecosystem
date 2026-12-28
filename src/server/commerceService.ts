@@ -594,29 +594,13 @@ export class CommerceService {
    * Fetches customer's orders strictly isolated by customerId.
    */
   async getCustomerOrders(userId: string): Promise<Order[]> {
-    const memoryOrders = this.ordersCache.filter((o) => o.customerId === userId);
-    try {
-      const q = query(
-        collection(db, 'orders'),
-        where('customerId', '==', userId)
-      );
-      const snap = await getDocs(q);
-      const orders: Order[] = [...memoryOrders];
-      snap.forEach((d) => {
-        const o = d.data() as Order;
-        if (!orders.some((existing) => existing.orderId === o.orderId)) {
-          orders.push(o);
-        }
-      });
-      // Sort newest first
-      return orders.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    } catch {
-      return memoryOrders.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    }
+    const snapshot = await getDocs(query(
+      collection(db, 'orders'),
+      where('customerId', '==', userId)
+    ));
+    return snapshot.docs
+      .map((entry) => entry.data() as Order)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   }
 
   /**
@@ -654,25 +638,12 @@ export class CommerceService {
    * Retrieves single order by ID with strict ownership / admin authorization (IDOR protection).
    */
   async getOrderById(orderId: string, userId: string, isAdmin: boolean = false): Promise<Order | null> {
-    let order: Order | null = this.ordersCache.find((o) => o.orderId === orderId) || null;
-    if (!order) {
-      try {
-        const snap = await getDoc(doc(db, 'orders', orderId)).catch(() => null);
-        if (snap && snap.exists()) {
-          order = snap.data() as Order;
-        }
-      } catch {
-        // Safe fallback
-      }
-    }
-
-    if (!order) return null;
-
-    // Strict IDOR protection
+    const snapshot = await getDoc(doc(db, 'orders', orderId));
+    if (!snapshot.exists()) return null;
+    const order = snapshot.data() as Order;
     if (order.customerId !== userId && !isAdmin) {
       throw new Error('Forbidden: You are not authorized to access this order.');
     }
-
     return order;
   }
 
