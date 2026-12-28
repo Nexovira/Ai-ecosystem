@@ -1007,56 +1007,68 @@ export class CommerceService {
    * Persists immediately to Supabase and updates in-memory cache.
    */
   async saveProductByManagement(data: Partial<Product>, actorId: string): Promise<Product> {
-    if (!data.name || !data.name.trim()) {
-      throw new Error('Product name is required.');
-    }
-    if (!data.sku || !data.sku.trim()) {
-      throw new Error('Product SKU is required.');
-    }
+    const name = data.name?.trim() || '';
+    const sku = data.sku?.trim().toUpperCase() || '';
+    if (!name) throw new Error('Product name is required.');
+    if (!sku) throw new Error('Product SKU is required.');
 
     const now = new Date().toISOString();
     const productId = data.productId || `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-
     const existing = await this.getProductById(productId);
+    const category = data.category?.trim() || existing?.category || '';
+    if (!category) throw new Error('Select a product category before saving.');
+
+    const price = data.price !== undefined ? Number(data.price) : Number(existing?.price);
+    if (!Number.isFinite(price) || price <= 0) throw new Error('Enter a valid product price greater than zero.');
+
+    const shortDescription = data.shortDescription?.trim() || existing?.shortDescription || '';
+    const fullDescription = data.fullDescription?.trim() || existing?.fullDescription || '';
+    if (!shortDescription) throw new Error('A short product description is required.');
+    if (!fullDescription) throw new Error('A full product description is required.');
+
+    const productImages = data.productImages && data.productImages.length > 0
+      ? data.productImages
+      : (existing?.productImages || []);
+    if (productImages.length === 0) throw new Error('Add at least one product image before saving.');
+
+    const stockQuantity = data.stockQuantity !== undefined
+      ? Math.max(0, Math.floor(Number(data.stockQuantity) || 0))
+      : (existing?.stockQuantity ?? 0);
+    const productStatus = data.productStatus || existing?.productStatus || 'DRAFT';
+    const isApproved = data.isApproved ?? existing?.isApproved ?? (productStatus === 'PUBLISHED');
+    if (productStatus === 'PUBLISHED' && !isApproved) {
+      throw new Error('Approve the product before publishing it.');
+    }
 
     const product: Product = {
       productId,
-      sellerId: data.sellerId || existing?.sellerId || 'seller-admin',
-      name: data.name.trim(),
-      slug,
-      category: data.category || existing?.category || 'Electronics',
-      subcategory: data.subcategory || existing?.subcategory,
-      brand: data.brand?.trim() || existing?.brand || 'Nexovira Direct',
-      sku: data.sku.trim().toUpperCase(),
-      price: Number(data.price) || existing?.price || 0,
+      sellerId: existing?.sellerId || actorId,
+      name,
+      slug: data.slug?.trim() || existing?.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+      category,
+      subcategory: data.subcategory?.trim() || existing?.subcategory,
+      brand: data.brand?.trim() || existing?.brand || '',
+      sku,
+      price,
       currency: data.currency || existing?.currency || 'NGN',
       discountPrice: data.discountPrice !== undefined ? Number(data.discountPrice) : existing?.discountPrice,
-      stockQuantity: data.stockQuantity !== undefined ? Number(data.stockQuantity) : (existing?.stockQuantity ?? 10),
-      availabilityStatus: data.availabilityStatus || existing?.availabilityStatus || 'IN_STOCK',
-      productStatus: data.productStatus || existing?.productStatus || 'PUBLISHED',
-      isApproved: data.isApproved !== undefined ? data.isApproved : (existing?.isApproved ?? true),
-      shortDescription: data.shortDescription?.trim() || existing?.shortDescription || data.name.trim(),
-      fullDescription: data.fullDescription?.trim() || existing?.fullDescription || data.name.trim(),
-      productImages: data.productImages && data.productImages.length > 0 ? data.productImages : (existing?.productImages || []),
+      stockQuantity,
+      availabilityStatus: data.availabilityStatus || existing?.availabilityStatus || (stockQuantity > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'),
+      productStatus,
+      isApproved,
+      shortDescription,
+      fullDescription,
+      productImages,
       specifications: data.specifications || existing?.specifications || [],
       variants: data.variants || existing?.variants || [],
       createdAt: existing?.createdAt || now,
       updatedAt: now,
-      publishedAt: data.productStatus === 'PUBLISHED' ? (existing?.publishedAt || now) : existing?.publishedAt,
+      publishedAt: productStatus === 'PUBLISHED' ? (existing?.publishedAt || now) : existing?.publishedAt,
     };
 
-    // Remove from deleted list if re-saved
+    await setDoc(doc(db, 'products', productId), sanitizeSupabaseData(product), { merge: true });
+    await antiResurrectionService.removeTombstone('product', productId);
     this.deletedProductIds.delete(productId);
-    await antiResurrectionService.removeTombstone('product', productId).catch(() => null);
-
-    try {
-      const sanitized = sanitizeSupabaseData(product);
-      await setDoc(doc(db, 'products', productId), sanitized, { merge: true });
-    } catch (err) {
-      console.warn('Supabase product write notice:', err);
-    }
-
     return product;
   }
 
