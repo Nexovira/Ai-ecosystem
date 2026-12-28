@@ -135,7 +135,15 @@ export async function createApp(): Promise<express.Express> {
     const authorization = req.headers.authorization || '';
     const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
     const token = tokenMatch?.[1]?.trim();
-    if (!token) return next();
+    const identityKeys = ['userId', 'customerId', 'creatorId', 'senderId', 'reviewerId', 'ownerId', 'actorId', 'createdBy', 'updatedBy'];
+    const isManagementRoute = req.path.startsWith('/management/');
+    const hasUnverifiedIdentity = identityKeys.some((key) => Boolean(req.body?.[key] || req.query?.[key]));
+    if (!token) {
+      if (hasUnverifiedIdentity && !/webhook|callback/i.test(req.path)) {
+        return res.status(401).json({ success: false, error: 'A verified Supabase session is required.' });
+      }
+      return next();
+    }
 
     try {
       const userResponse = await fetch(SUPABASE_URL + '/auth/v1/user', {
@@ -147,6 +155,16 @@ export async function createApp(): Promise<express.Express> {
 
       req.headers['x-user-id'] = authUser.id;
       req.headers['x-user-email'] = authUser.email || '';
+      for (const key of identityKeys) {
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) req.body[key] = authUser.id;
+        if (req.query && Object.prototype.hasOwnProperty.call(req.query, key)) req.query[key] = authUser.id;
+      }
+      if (!isManagementRoute && req.body && Object.prototype.hasOwnProperty.call(req.body, 'userId')) {
+        req.body.userId = authUser.id;
+      }
+      if (!isManagementRoute && req.query && Object.prototype.hasOwnProperty.call(req.query, 'userId')) {
+        req.query.userId = authUser.id;
+      }
 
       const roleResponse = await fetch(
         SUPABASE_URL + '/rest/v1/nexovira_user_roles?select=role&user_id=eq.' + encodeURIComponent(authUser.id),
@@ -164,7 +182,12 @@ export async function createApp(): Promise<express.Express> {
         catalog_manager: 'OPERATIONS', academy_manager: 'OPERATIONS', finance_manager: 'FINANCE',
         support_agent: 'SUPPORT', marketing_manager: 'MODERATOR', analyst: 'STAFF',
       };
-      req.headers['x-user-role'] = roleMap[roleRows[0]?.role || ''] || 'CUSTOMER';
+      const verifiedRole = roleMap[roleRows[0]?.role || ''] || 'CUSTOMER';
+      req.headers['x-user-role'] = verifiedRole;
+      if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'userRole')) req.body.userRole = verifiedRole;
+      if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'senderRole')) {
+        req.body.senderRole = ['ADMIN', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'OPERATIONS', 'FINANCE', 'SUPPORT', 'MODERATOR', 'STAFF'].includes(verifiedRole) ? 'MANAGEMENT' : verifiedRole;
+      }
       return next();
     } catch (error) {
       console.error('Supabase API authentication failed:', error);
