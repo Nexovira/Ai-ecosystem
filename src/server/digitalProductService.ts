@@ -3,6 +3,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -853,23 +855,26 @@ export class DigitalProductService {
 
   public async getUserEntitlements(userId: string): Promise<DigitalEntitlement[]> {
     await this.init();
-    const list: DigitalEntitlement[] = [];
-    for (const ent of this.entitlementsCache.values()) {
-      if (ent.userId === userId && ent.status === 'ACTIVE') {
-        list.push(ent);
-      }
-    }
-    return list.sort((a, b) => new Date(b.grantedAt).getTime() - new Date(a.grantedAt).getTime());
+    const snapshot = await getDocs(query(collection(db, 'digitalEntitlements'), where('userId', '==', userId)));
+    return snapshot.docs
+      .map((entry) => entry.data() as DigitalEntitlement)
+      .filter((entitlement) => entitlement.userId === userId && entitlement.status === 'ACTIVE')
+      .sort((left, right) => new Date(right.grantedAt).getTime() - new Date(left.grantedAt).getTime());
   }
 
   public async getUserEntitlementForProduct(userId: string, productId: string): Promise<DigitalEntitlement | null> {
     await this.init();
-    for (const ent of this.entitlementsCache.values()) {
-      if (ent.userId === userId && ent.productId === productId && ent.status === 'ACTIVE') {
-        return ent;
-      }
-    }
-    return null;
+    const snapshot = await getDocs(query(
+      collection(db, 'digitalEntitlements'),
+      where('userId', '==', userId),
+      where('productId', '==', productId),
+      where('status', '==', 'ACTIVE'),
+    ));
+    const row = snapshot.docs.find((entry) => {
+      const entitlement = entry.data() as DigitalEntitlement;
+      return entitlement.userId === userId && entitlement.productId === productId && entitlement.status === 'ACTIVE';
+    });
+    return row ? row.data() as DigitalEntitlement : null;
   }
 
   // ==========================================
