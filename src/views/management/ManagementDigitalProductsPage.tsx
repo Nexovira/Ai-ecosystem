@@ -251,21 +251,12 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         createdAt: editingProduct.createdAt || new Date().toISOString(),
       };
 
-      // 1. Authoritative direct Firestore persistence (so data NEVER disappears)
-      await setDoc(doc(db, 'digitalProducts', productId), sanitizeFirestoreData(payload), { merge: true }).catch((fsErr) => {
-        console.warn('Direct Firestore digital product write warning:', fsErr);
-      });
-
-      // 2. Safe backend API communication
-      const res = await safeApiFetch(url, {
+      const res = await safeApiFetch<{ success?: boolean; message?: string; error?: string }>(url, {
         method,
         headers: getHeaders(),
         body: JSON.stringify(payload),
       });
-
-      if (!res.success && res.status >= 400) {
-        console.warn('API returned notice on product save:', res.error);
-      }
+      if (!res.success) throw new Error(res.error || res.message || 'Digital product save failed.');
 
       setFeedback({
         type: 'success',
@@ -292,22 +283,8 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     try {
       const isPermanent = deleteMode === 'PERMANENT';
 
-      // 1. Authoritative direct Firestore deletion & tombstone
-      if (db) {
-        if (isPermanent) {
-          await deleteDoc(doc(db, 'digitalProducts', deleteProductTarget.productId)).catch(() => {});
-          await setDoc(doc(db, 'tombstones', `digital_product_${deleteProductTarget.productId}`), {
-            entityType: 'digital_product',
-            entityId: deleteProductTarget.productId,
-            deletedAt: new Date().toISOString(),
-            deletedBy: user.email || 'admin',
-          }).catch(() => {});
-        } else {
-          await setDoc(doc(db, 'digitalProducts', deleteProductTarget.productId), { status: 'ARCHIVED' }, { merge: true }).catch(() => {});
-        }
-      }
+      const isPermanent = deleteMode === 'PERMANENT';
 
-      // 2. Safe API call
       const res = await safeApiFetch<{ success: boolean; error?: string; mode?: string; reason?: string }>(
         `/api/management/digital-products/${deleteProductTarget.productId}?permanent=${isPermanent}`,
         {
@@ -315,6 +292,8 @@ export const ManagementDigitalProductsPage: React.FC = () => {
           headers: getHeaders(),
         }
       );
+
+      if (!res.success) throw new Error(res.error || res.message || 'Digital product deletion failed.');
 
       const notice = (res.data?.mode === 'PERMANENT' || isPermanent)
         ? `Publication "${deleteProductTarget.title}" was permanently deleted.`
@@ -337,7 +316,6 @@ export const ManagementDigitalProductsPage: React.FC = () => {
     if (!user || !editingCategory) return;
     setSubmittingCategory(true);
     setFeedback(null);
-
     try {
       const catId = editingCategory.id || (editingCategory.slug ? editingCategory.slug.toLowerCase().trim() : 'dcat_' + Date.now());
       const catPayload: DigitalProductCategory = {
@@ -349,27 +327,16 @@ export const ManagementDigitalProductsPage: React.FC = () => {
         isActive: editingCategory.isActive !== false,
         displayOrder: editingCategory.displayOrder || 99,
       };
-
-      if (db) {
-        await setDoc(doc(db, 'digitalCategories', catId), sanitizeFirestoreData(catPayload), { merge: true }).catch(() => {});
-        await deleteDoc(doc(db, 'tombstones', `digital_category_${catId}`)).catch(() => {});
-      }
-
-      const res = await safeApiFetch<{ success: boolean; category?: DigitalProductCategory; error?: string }>(
+      const res = await safeApiFetch<{ success?: boolean; category?: DigitalProductCategory; message?: string; error?: string }>(
         '/api/management/digital-products/categories',
-        {
-          method: 'POST',
-          headers: getHeaders(),
-          body: JSON.stringify(catPayload),
-        }
+        { method: 'POST', headers: getHeaders(), body: JSON.stringify(catPayload) }
       );
-
-      setFeedback({ type: 'success', text: `Category "${catPayload.name}" saved.` });
+      if (!res.success) throw new Error(res.error || res.message || 'Category save failed.');
+      setFeedback({ type: 'success', text: res.data?.message || `Category "${catPayload.name}" saved.` });
       setEditingCategory(null);
       await loadData();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error saving category';
-      setFeedback({ type: 'error', text: msg });
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Error saving category' });
     } finally {
       setSubmittingCategory(false);
     }
@@ -379,32 +346,17 @@ export const ManagementDigitalProductsPage: React.FC = () => {
   const handleDeleteCategory = async () => {
     if (!user || !deleteCategoryTarget) return;
     setFeedback(null);
-
     try {
-      if (db) {
-        await deleteDoc(doc(db, 'digitalCategories', deleteCategoryTarget.id)).catch(() => {});
-        await setDoc(doc(db, 'tombstones', `digital_category_${deleteCategoryTarget.id}`), {
-          entityType: 'digital_category',
-          entityId: deleteCategoryTarget.id,
-          deletedAt: new Date().toISOString(),
-          deletedBy: user.email || 'admin',
-        }).catch(() => {});
-      }
-
-      const res = await safeApiFetch<{ success: boolean; message?: string; error?: string }>(
-        `/api/management/digital-products/categories/${deleteCategoryTarget.id}`,
-        {
-          method: 'DELETE',
-          headers: getHeaders(),
-        }
+      const res = await safeApiFetch<{ success?: boolean; message?: string; error?: string }>(
+        `/api/management/digital-products/categories/${encodeURIComponent(deleteCategoryTarget.id)}`,
+        { method: 'DELETE', headers: getHeaders() }
       );
-
-      setFeedback({ type: 'success', text: res.data?.message || `Category processed.` });
+      if (!res.success) throw new Error(res.error || res.message || 'Category deletion failed.');
+      setFeedback({ type: 'success', text: res.data?.message || 'Category deleted or safely deactivated.' });
       setDeleteCategoryTarget(null);
       await loadData();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error deleting category';
-      setFeedback({ type: 'error', text: msg });
+      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Error deleting category' });
     }
   };
 

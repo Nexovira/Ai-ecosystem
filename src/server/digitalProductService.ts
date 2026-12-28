@@ -245,51 +245,32 @@ export class DigitalProductService {
   private async init(): Promise<void> {
     if (this.isInitialized) return;
     this.isInitialized = true;
+    if (!db) throw new Error('Production Firestore is not configured; digital product data cannot be loaded.');
 
     try {
-      if (db) {
-        // Load categories from Firestore
-        const catSnap = await getDocs(collection(db, 'digitalProductCategories')).catch(() => null);
-        if (catSnap && !catSnap.empty) {
-          catSnap.forEach((d) => {
-            const data = d.data() as DigitalProductCategory;
-            if (!antiResurrectionService.isTombstoned('digital_category', data.id)) {
-              this.categoriesCache.set(data.id, data);
-            }
-          });
-        }
+      const catSnap = await getDocs(collection(db, 'digitalProductCategories'));
+      catSnap.forEach((d) => {
+        const data = { ...(d.data() as DigitalProductCategory), id: d.id };
+        if (!antiResurrectionService.isTombstoned('digital_category', data.id)) this.categoriesCache.set(data.id, data);
+      });
 
-        // Load digital products
-        const prodSnap = await getDocs(collection(db, 'digitalProducts')).catch(() => null);
-        if (prodSnap && !prodSnap.empty) {
-          prodSnap.forEach((d) => {
-            const data = d.data() as DigitalProduct;
-            if (!antiResurrectionService.isTombstoned('digital_product', data.productId)) {
-              this.productsCache.set(data.productId, data);
-            }
-          });
-        }
+      const prodSnap = await getDocs(collection(db, 'digitalProducts'));
+      prodSnap.forEach((d) => {
+        const data = { ...(d.data() as DigitalProduct), productId: d.id };
+        if (!antiResurrectionService.isTombstoned('digital_product', data.productId)) this.productsCache.set(data.productId, data);
+      });
 
-        // Load entitlements
-        const entSnap = await getDocs(collection(db, 'digitalEntitlements')).catch(() => null);
-        if (entSnap && !entSnap.empty) {
-          entSnap.forEach((d) => {
-            const data = d.data() as DigitalEntitlement;
-            this.entitlementsCache.set(data.entitlementId, data);
-          });
-        }
+      const entSnap = await getDocs(collection(db, 'digitalEntitlements'));
+      entSnap.forEach((d) => {
+        const data = { ...(d.data() as DigitalEntitlement), entitlementId: d.id };
+        this.entitlementsCache.set(data.entitlementId, data);
+      });
 
-        // Load reports
-        const repSnap = await getDocs(collection(db, 'digitalProductReports')).catch(() => null);
-        if (repSnap && !repSnap.empty) {
-          repSnap.forEach((d) => {
-            const data = d.data() as DigitalProductReport;
-            this.reportsCache.push(data);
-          });
-        }
-      }
-    } catch {
-      // Memory store is authoritative
+      const repSnap = await getDocs(collection(db, 'digitalProductReports'));
+      repSnap.forEach((d) => this.reportsCache.push({ ...(d.data() as DigitalProductReport), id: d.id }));
+    } catch (error) {
+      this.isInitialized = false;
+      throw error;
     }
   }
 
@@ -325,14 +306,12 @@ export class DigitalProductService {
   ): Promise<DigitalProductCategory> {
     if (!isAdmin) throw new Error('Forbidden: Admin clearance required.');
     await this.init();
+    if (!db) throw new Error('Production Firestore is not configured; category was not saved.');
 
     const id = categoryData.id || `cat-dp-${Date.now()}`;
     const slug = (categoryData.slug || categoryData.name || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const existing = this.categoriesCache.get(id);
-
     const category: DigitalProductCategory = {
       id,
       name: categoryData.name || existing?.name || 'New Category',
@@ -343,58 +322,43 @@ export class DigitalProductService {
       displayOrder: categoryData.displayOrder ?? existing?.displayOrder ?? this.categoriesCache.size + 1,
     };
 
+    await setDoc(doc(db, 'digitalProductCategories', id), sanitizeFirestoreData(category), { merge: true });
+    await antiResurrectionService.removeTombstone('digital_category', id);
     this.categoriesCache.set(id, category);
-
-    if (db) {
-      setDoc(doc(db, 'digitalProductCategories', id), sanitizeFirestoreData(category), { merge: true }).catch(() => null);
-    }
     return category;
   }
 
   public async deleteCategory(categoryId: string, isAdmin: boolean): Promise<{ success: boolean; mode?: 'DELETED' | 'DEACTIVATED'; message?: string }> {
     if (!isAdmin) throw new Error('Forbidden: Admin clearance required.');
     await this.init();
+    if (!db) throw new Error('Production Firestore is not configured; category was not deleted.');
 
     let category = this.categoriesCache.get(categoryId);
-    if (!category && db) {
-      try {
-        const snap = await getDoc(doc(db, 'digitalProductCategories', categoryId));
-        if (snap.exists()) {
-          category = snap.data() as DigitalProductCategory;
-          if (!category.id) category.id = snap.id;
-          this.categoriesCache.set(category.id, category);
-        }
-      } catch (err) {
-        console.warn('Direct Firestore fetch for digital category check:', err);
+    if (!category) {
+      const snap = await getDoc(doc(db, 'digitalProductCategories', categoryId));
+      if (snap.exists()) {
+        category = { ...(snap.data() as DigitalProductCategory), id: snap.id };
+        this.categoriesCache.set(categoryId, category);
       }
     }
-
-    if (!category) {
-      return { success: true, mode: 'DELETED', message: 'Category not found or already removed.' };
-    }
+    if (!category) return { success: true, mode: 'DELETED', message: 'Category not found or already removed.' };
 
     const hasProducts = Array.from(this.productsCache.values()).some(
       (p) => p.category === categoryId || p.categorySlug === category!.slug
     );
     if (hasProducts) {
+      await updateDoc(doc(db, 'digitalProductCategories', categoryId), { isActive: false });
       category.isActive = false;
-      if (db) {
-        await setDoc(doc(db, 'digitalProductCategories', categoryId), { isActive: false }, { merge: true }).catch(() => null);
-      }
-      return { success: true, mode: 'DEACTIVATED', message: 'Category deactivated to preserve active publications.' };
+      this.categoriesCache.set(categoryId, category);
+      return { success: true, mode: 'DEACTIVATED', message: 'Category deactivated to preserve existing publications.' };
     }
 
-    this.categoriesCache.delete(categoryId);
+    await deleteDoc(doc(db, 'digitalProductCategories', categoryId));
     await antiResurrectionService.recordTombstone(
-      'digital_category',
-      categoryId,
-      'admin',
-      'DELETED',
+      'digital_category', categoryId, 'admin', 'DELETED',
       `Digital category ${category.name} deleted by administrator`
     );
-    if (db) {
-      await deleteDoc(doc(db, 'digitalProductCategories', categoryId)).catch(() => null);
-    }
+    this.categoriesCache.delete(categoryId);
     return { success: true, mode: 'DELETED', message: 'Category permanently removed.' };
   }
 

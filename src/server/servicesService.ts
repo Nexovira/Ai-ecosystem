@@ -280,12 +280,7 @@ class ServicesService {
       // Use cache
     }
 
-    if (this.categoriesCache.length === 0) {
-      this.categoriesCache = INITIAL_SERVICE_CATEGORIES.filter(
-        (c) => !antiResurrectionService.isTombstoned('service_category', c.id)
-      );
-    }
-
+    // Empty Firestore means no published/admin-created categories. Never resurrect catalogue defaults.
     if (includeInactive) {
       return [...this.categoriesCache].sort((a, b) => a.displayOrder - b.displayOrder);
     }
@@ -317,21 +312,14 @@ class ServicesService {
       updatedAt: now,
     };
 
-    // Update cache
-    const idx = this.categoriesCache.findIndex((c) => c.id === id);
-    if (idx >= 0) {
-      this.categoriesCache[idx] = updatedCategory;
-    } else {
-      this.categoriesCache.push(updatedCategory);
-    }
+    // Persist first. Never report success or update the local cache before Firestore confirms.
+    if (!db) throw new Error('Production Firestore is not configured; category was not saved.');
+    await setDoc(doc(db, 'serviceCategories', id), sanitizeFirestoreData(updatedCategory), { merge: true });
+    await antiResurrectionService.removeTombstone('service_category', id);
 
-    // Persist to authoritative Firestore collection
-    if (db) {
-      setDoc(doc(db, 'serviceCategories', id), sanitizeFirestoreData(updatedCategory), { merge: true }).catch((err) => {
-        console.warn('Firestore serviceCategory write notice:', err);
-      });
-      antiResurrectionService.removeTombstone('service_category', id).catch(() => null);
-    }
+    const idx = this.categoriesCache.findIndex((c) => c.id === id);
+    if (idx >= 0) this.categoriesCache[idx] = updatedCategory;
+    else this.categoriesCache.push(updatedCategory);
 
     this.recordAuditLog(
       'MANAGEMENT',
@@ -384,9 +372,8 @@ class ServicesService {
       // Safe deactivation policy: Do not corrupt existing customer requests or expert credentials
       existing.isActive = false;
       existing.updatedAt = new Date().toISOString();
-      if (db) {
-        await setDoc(doc(db, 'serviceCategories', existing.id), { isActive: false, updatedAt: existing.updatedAt }, { merge: true }).catch(() => null);
-      }
+      if (!db) throw new Error('Production Firestore is not configured; category was not deactivated.');
+      await setDoc(doc(db, 'serviceCategories', existing.id), { isActive: false, updatedAt: existing.updatedAt }, { merge: true });
       return {
         success: true,
         mode: 'DEACTIVATED',
@@ -394,8 +381,9 @@ class ServicesService {
       };
     }
 
-    // Safe to delete permanently
-    this.categoriesCache = this.categoriesCache.filter((c) => c.id !== existing!.id);
+    // Delete from the authoritative database first. A failed write must remain visible to the caller.
+    if (!db) throw new Error('Production Firestore is not configured; category was not deleted.');
+    await deleteDoc(doc(db, 'serviceCategories', existing.id));
     await antiResurrectionService.recordTombstone(
       'service_category',
       existing.id,
@@ -403,9 +391,7 @@ class ServicesService {
       'DELETED',
       `Service category ${existing.name} deleted by administrator`
     );
-    if (db) {
-      await deleteDoc(doc(db, 'serviceCategories', existing.id)).catch(() => null);
-    }
+    this.categoriesCache = this.categoriesCache.filter((c) => c.id !== existing!.id);
 
     await this.recordAuditLog(
       'MANAGEMENT',
