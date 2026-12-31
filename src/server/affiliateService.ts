@@ -1152,6 +1152,42 @@ class AffiliateService {
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
+  public async updateAffiliateProfile(userId: string, data: {
+    phone: string;
+    promotionChannels: string[];
+    audienceDescription: string;
+  }): Promise<{ success: boolean; profile?: AffiliateProfile; error?: string }> {
+    await this.initialize();
+    const affiliate = this.getAffiliateByUserId(userId);
+    if (!affiliate || affiliate.status !== 'APPROVED') {
+      return { success: false, error: 'An approved affiliate account is required.' };
+    }
+    const phone = String(data.phone || '').trim();
+    const channels = Array.isArray(data.promotionChannels)
+      ? data.promotionChannels.map((item) => String(item).trim()).filter(Boolean).slice(0, 20)
+      : [];
+    const audienceDescription = String(data.audienceDescription || '').trim();
+    if (!phone || phone.length > 40) return { success: false, error: 'Enter a valid contact phone number.' };
+    if (audienceDescription.length > 2000) return { success: false, error: 'Audience description is too long.' };
+
+    const updatedAt = new Date().toISOString();
+    const next = { ...affiliate, phone, promotionChannels: channels, audienceDescription, updatedAt };
+    if (db) {
+      try {
+        await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
+          phone, promotionChannels: channels, audienceDescription, updatedAt,
+        });
+      } catch (error) {
+        console.error('Affiliate profile persistence failed:', error);
+        return { success: false, error: 'Your profile could not be saved. Please try again.' };
+      }
+    } else {
+      return { success: false, error: 'Affiliate profile storage is unavailable.' };
+    }
+    this.affiliates.set(affiliate.affiliateId, next);
+    return { success: true, profile: next };
+  }
+
   // ==========================================
   // Payout Profile & Bank Verification (Paystack)
   // ==========================================
