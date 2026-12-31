@@ -237,7 +237,7 @@ export const AffiliateWalletPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-[#08E6F9] shrink-0" />
             <span>
-              Minimum withdrawal threshold: <strong>₦5,000 NGN</strong>. Payouts are settled to verified Nigerian bank accounts via Paystack transfer.
+              Minimum withdrawal threshold: <strong>₦5,000 NGN</strong>. Payout requests are reviewed by Nexovira management; a transfer is not initiated automatically from this page.
             </span>
           </div>
           <button
