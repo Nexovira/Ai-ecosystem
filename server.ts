@@ -1872,11 +1872,11 @@ Respond with a strictly valid JSON object matching this schema:
   app.post('/api/affiliates/payout/verify-bank', async (req: Request, res: Response) => {
     try {
       const { accountNumber, bankCode } = req.body;
-      const clientIdentifier =
-        (req.headers['x-user-id'] as string) ||
-        (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() ||
-        req.socket?.remoteAddress ||
-        accountNumber;
+      const authenticatedUserId = req.headers['x-user-id'] as string;
+      if (!authenticatedUserId) {
+        return res.status(401).json({ success: false, error: 'Sign in before verifying a payout bank account.' });
+      }
+      const clientIdentifier = authenticatedUserId;
 
       const result = await affiliateService.verifyBankAccount({
         accountNumber,
