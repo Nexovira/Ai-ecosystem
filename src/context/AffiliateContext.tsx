@@ -449,7 +449,7 @@ export const AffiliateProvider: React.FC<{ children: ReactNode }> = ({ children 
       const res = await fetch(`/api/affiliates/payout/banks?country=${encodeURIComponent(country)}`);
       const parsed = await parseApiResponse(res);
       if (!parsed.success || !parsed.data?.success) {
-        return { success: false, banks: [], isLive: false, error: parsed.error || 'Failed to retrieve banks' };
+        return { success: false, banks: [], isLive: false, error: parsed.error || parsed.data?.message || 'Failed to retrieve banks' };
       }
       return {
         success: true,
