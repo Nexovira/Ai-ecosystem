@@ -5,13 +5,8 @@ import {
   GraduationCap,
   Sparkles,
   ArrowRight,
-  CheckCircle2,
   Clock,
-  Award,
   Layers,
-  Users,
-  Compass,
-  Zap,
 } from 'lucide-react';
 
 export const AcademyLandingPage: React.FC = () => {
@@ -29,7 +24,7 @@ export const AcademyLandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0682F4]/10 border border-[#0682F4]/30 text-[#08E6F9] text-xs font-semibold uppercase tracking-wider mb-6">
             <Sparkles className="w-3.5 h-3.5 text-[#08E6F9]" />
-            <span>Nexovira Academy &bull; Cohort Admissions Open</span>
+            <span>Nexovira Academy</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white mb-6 uppercase">
@@ -52,33 +47,9 @@ export const AcademyLandingPage: React.FC = () => {
               <span>Explore Courses</span>
               <ArrowRight className="w-5 h-5 text-[#01213D]" />
             </button>
-            <a
-              href="#scholarship"
-              className="px-8 py-4 rounded-xl bg-[#01213D] border border-[#0682F4]/40 text-white font-semibold text-base hover:bg-[#0682F4]/10 transition-all flex items-center justify-center gap-2"
-            >
-              <span>Apply for Scholarship</span>
-            </a>
+            
           </div>
 
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16 pt-12 border-t border-[#0682F4]/20">
-            <div className="p-4 rounded-xl bg-[#01213D]/60 border border-[#0682F4]/20">
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">100%</div>
-              <div className="text-xs text-[#CCD2D9] uppercase tracking-wider mt-1">Tuition Scholarship</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#01213D]/60 border border-[#0682F4]/20">
-              <div className="text-2xl sm:text-3xl font-extrabold text-[#08E6F9]">₦4,500</div>
-              <div className="text-xs text-[#CCD2D9] uppercase tracking-wider mt-1">Application Fee</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#01213D]/60 border border-[#0682F4]/20">
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">11+</div>
-              <div className="text-xs text-[#CCD2D9] uppercase tracking-wider mt-1">Tech Tracks</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#01213D]/60 border border-[#0682F4]/20">
-              <div className="text-2xl sm:text-3xl font-extrabold text-[#06C3F8]">1-on-1</div>
-              <div className="text-xs text-[#CCD2D9] uppercase tracking-wider mt-1">Cohort Mentorship</div>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -201,145 +172,17 @@ export const AcademyLandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Scholarship Explanation Section */}
-      <section id="scholarship" className="py-24 border-b border-[#0682F4]/20 bg-[#01213D]/70 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0682F4]/10 border border-[#0682F4]/30 text-[#08E6F9] text-xs font-semibold uppercase tracking-wider mb-4">
-                <Award className="w-3.5 h-3.5" />
-                <span>Nexovira Foundation Scholarship</span>
-              </div>
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight mb-6">
-                100% Tuition Coverage. <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0682F4] to-[#08E6F9]">
-                  Zero Tuition Fees for Accepted Scholars.
-                </span>
-              </h2>
-              <p className="text-[#CCD2D9] text-base leading-relaxed mb-6">
-                At Nexovira, we believe world-class engineering and product talent shouldn&apos;t be held back by financial
-                gatekeeping. Our scholarship program covers full course tuition for qualified candidates upon acceptance.
-              </p>
-
-              <div className="space-y-4 mb-8">
-                <div className="flex items-start gap-3">
-                  <div className="p-1 rounded-full bg-[#0682F4]/20 text-[#08E6F9] mt-0.5">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">₦4,500 One-Time Application Fee</h4>
-                    <p className="text-xs text-[#CCD2D9]">
-                      Protects cohort integrity, covers administrative verification, and validates serious applicant commitment.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="p-1 rounded-full bg-[#0682F4]/20 text-[#08E6F9] mt-0.5">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Guaranteed Form Unlocking</h4>
-                    <p className="text-xs text-[#CCD2D9]">
-                      Your payment is strictly verified server-side via Paystack. Once verified, your comprehensive registration form unlocks permanently.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="p-1 rounded-full bg-[#0682F4]/20 text-[#08E6F9] mt-0.5">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Exclusive WhatsApp Cohort Community</h4>
-                    <p className="text-xs text-[#CCD2D9]">
-                      Accepted students receive direct access to their course-specific WhatsApp group to collaborate directly with instructors and peers.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => navigate('/academy/courses')}
-                className="px-8 py-4 rounded-xl bg-gradient-to-r from-[#0682F4] to-[#06C3F8] text-[#01213D] font-bold text-base shadow-lg shadow-[#0682F4]/20 hover:opacity-95 transition-all flex items-center gap-2"
-              >
-                <span>Select Your Course & Apply</span>
-                <ArrowRight className="w-5 h-5 text-[#01213D]" />
-              </button>
-            </div>
-
-            {/* Right Feature Card */}
-            <div className="p-8 sm:p-10 rounded-3xl bg-[#01213D] border border-[#0682F4]/40 shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-[#0682F4]/10 rounded-full blur-3xl pointer-events-none" />
-
-              <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2.5">
-                <GraduationCap className="w-6 h-6 text-[#08E6F9]" />
-                <span>The Scholarship Journey</span>
-              </h3>
-
-              <div className="space-y-6 relative before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#0682F4]/30">
-                <div className="flex items-start gap-4 relative">
-                  <div className="w-7 h-7 rounded-full bg-[#0682F4] text-[#01213D] font-bold text-xs flex items-center justify-center shrink-0 z-10">
-                    1
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Discover & Select Track</h4>
-                    <p className="text-xs text-[#CCD2D9] mt-0.5">
-                      Review prerequisites, learning outcomes, and course syllabi across 11+ disciplines.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 relative">
-                  <div className="w-7 h-7 rounded-full bg-[#0682F4] text-[#01213D] font-bold text-xs flex items-center justify-center shrink-0 z-10">
-                    2
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Pay ₦4,500 Application Fee</h4>
-                    <p className="text-xs text-[#CCD2D9] mt-0.5">
-                      Pay securely via Paystack. Your transaction is verified server-side with zero manual delay.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 relative">
-                  <div className="w-7 h-7 rounded-full bg-[#0682F4] text-[#01213D] font-bold text-xs flex items-center justify-center shrink-0 z-10">
-                    3
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Registration Form Unlocked</h4>
-                    <p className="text-xs text-[#CCD2D9] mt-0.5">
-                      Complete your educational background, learning ambitions, and experience profile.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 relative">
-                  <div className="w-7 h-7 rounded-full bg-[#0682F4] text-[#01213D] font-bold text-xs flex items-center justify-center shrink-0 z-10">
-                    4
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">Review & Admission</h4>
-                    <p className="text-xs text-[#CCD2D9] mt-0.5">
-                      Management assesses your submission. Track application progress inside your student hub.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 relative">
-                  <div className="w-7 h-7 rounded-full bg-[#08E6F9] text-[#01213D] font-bold text-xs flex items-center justify-center shrink-0 z-10">
-                    5
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-[#08E6F9] text-sm">Join Course Community</h4>
-                    <p className="text-xs text-[#CCD2D9] mt-0.5">
-                      Unlock your course&apos;s private WhatsApp group and begin live cohort sessions.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      {/* Admissions information */}
+      <section id="scholarship" className="py-20 border-b border-[#0682F4]/20 bg-[#01213D]/70">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="text-xs font-bold text-[#08E6F9] uppercase tracking-wider mb-3">Admissions and fees</div>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-5">Review course details before applying</h2>
+          <p className="text-[#CCD2D9] text-base leading-relaxed mb-8">
+            Course availability, instructor information, duration, fees and any scholarship opportunities are shown on each published course. Please rely on the current course listing and its application page for the latest confirmed information.
+          </p>
+          <button onClick={() => navigate('/academy/courses')} className="px-8 py-4 rounded-xl bg-gradient-to-r from-[#0682F4] to-[#06C3F8] text-[#01213D] font-bold text-base hover:opacity-95 transition-all inline-flex items-center gap-2">
+            <span>View published courses</span><ArrowRight className="w-5 h-5" />
+          </button>
         </div>
       </section>
 
@@ -350,7 +193,7 @@ export const AcademyLandingPage: React.FC = () => {
             <div className="text-xs font-bold text-[#08E6F9] uppercase tracking-wider mb-2">The Nexovira Advantage</div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white">Why Learn with Nexovira</h2>
             <p className="text-[#CCD2D9] text-sm mt-3">
-              We do not teach abstract theory. You graduate with verified projects, code repositories, and an active professional network.
+              Explore practical learning opportunities and course information published by Nexovira Academy.
             </p>
           </div>
 
@@ -359,9 +202,9 @@ export const AcademyLandingPage: React.FC = () => {
               <div className="w-12 h-12 rounded-xl bg-[#0682F4]/20 text-[#08E6F9] flex items-center justify-center mb-6">
                 <Zap className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">Production-Grade Capstones</h3>
+              <h3 className="text-xl font-bold text-white mb-2">Practical Learning</h3>
               <p className="text-sm text-[#CCD2D9] leading-relaxed">
-                Build and ship actual applications deployed to public domains. No boilerplate tutorial clones.
+                Course activities and project work are described in each course outline.
               </p>
             </div>
 
@@ -369,9 +212,9 @@ export const AcademyLandingPage: React.FC = () => {
               <div className="w-12 h-12 rounded-xl bg-[#0682F4]/20 text-[#08E6F9] flex items-center justify-center mb-6">
                 <Users className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">Course-Specific Communities</h3>
+              <h3 className="text-xl font-bold text-white mb-2">Learning Support</h3>
               <p className="text-sm text-[#CCD2D9] leading-relaxed">
-                Direct access to your instructor and cohort via dedicated WhatsApp learning groups for code reviews and Q&A.
+                Instructor and cohort support arrangements are provided in the relevant course information.
               </p>
             </div>
 
@@ -379,9 +222,9 @@ export const AcademyLandingPage: React.FC = () => {
               <div className="w-12 h-12 rounded-xl bg-[#0682F4]/20 text-[#08E6F9] flex items-center justify-center mb-6">
                 <Compass className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">Ecosystem Pathway</h3>
+              <h3 className="text-xl font-bold text-white mb-2">Explore Opportunities</h3>
               <p className="text-sm text-[#CCD2D9] leading-relaxed">
-                Top graduates gain fast-track consideration for Nexovira Tech & Digital Services Expert network and client engagements.
+                Learners can explore relevant opportunities across the Nexovira ecosystem. Participation or selection is not guaranteed.
               </p>
             </div>
           </div>
@@ -395,13 +238,13 @@ export const AcademyLandingPage: React.FC = () => {
             Ready to Build Your Technology Future?
           </h2>
           <p className="max-w-2xl mx-auto text-base sm:text-lg text-[#CCD2D9] mb-8">
-            Admissions for the upcoming cohort are actively processing. Secure your scholarship application now.
+            Explore the courses currently published by Nexovira Academy and review their requirements before applying.
           </p>
           <button
             onClick={() => navigate('/academy/courses')}
             className="px-10 py-5 rounded-xl bg-gradient-to-r from-[#0682F4] to-[#08E6F9] text-[#01213D] font-bold text-lg shadow-xl shadow-[#0682F4]/30 hover:opacity-95 transition-all inline-flex items-center gap-2"
           >
-            <span>Explore Courses & Apply</span>
+            <span>Explore Published Courses</span>
             <ArrowRight className="w-5 h-5 text-[#01213D]" />
           </button>
         </div>
