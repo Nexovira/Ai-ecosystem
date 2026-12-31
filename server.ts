@@ -1656,6 +1656,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const info = affiliateService.getAffiliateStatus(userId);
       return res.json({ success: true, ...info });
     } catch (err: unknown) {
@@ -1727,6 +1728,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const profile = affiliateService.getAffiliateByUserId(userId);
       if (!profile || profile.status !== 'APPROVED') {
         return res.status(403).json({ success: false, error: 'Approved affiliate account required' });
@@ -1763,6 +1765,7 @@ Respond with a strictly valid JSON object matching this schema:
    */
   app.get(['/api/affiliates/me/offers', '/affiliates/me/offers'], async (req: Request, res: Response) => {
     try {
+      await affiliateService.initialize();
       const offers = affiliateService.getOffers(true);
       return res.json({ success: true, offers });
     } catch (err: unknown) {
@@ -1833,6 +1836,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const profile = affiliateService.getAffiliateByUserId(userId);
       if (!profile) {
         return res.status(404).json({ success: false, error: 'Affiliate not found' });
@@ -1922,6 +1926,27 @@ Respond with a strictly valid JSON object matching this schema:
   });
 
   /**
+   * POST /api/affiliates/me/profile
+   * Updates only the affiliate's permitted contact and promotion information.
+   */
+  app.post('/api/affiliates/me/profile', async (req: Request, res: Response) => {
+    try {
+      const userId = req.headers['x-user-id'] as string;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authentication required.' });
+      const result = await affiliateService.updateAffiliateProfile(userId, {
+        phone: req.body.phone,
+        promotionChannels: req.body.promotionChannels,
+        audienceDescription: req.body.audienceDescription,
+      });
+      if (!result.success) return res.status(400).json(result);
+      return res.json(result);
+    } catch (err: unknown) {
+      console.error('Error updating affiliate profile:', err);
+      return res.status(500).json({ success: false, error: 'Failed to save affiliate profile.' });
+    }
+  });
+
+  /**
    * POST /api/affiliates/me/payout/request
    */
   app.post('/api/affiliates/me/payout/request', async (req: Request, res: Response) => {
@@ -1975,6 +2000,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.get('/api/affiliates/management/applications', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
+      await affiliateService.initialize();
       const applications = affiliateService.getAllApplications(userRole);
       return res.json({ success: true, applications });
     } catch (err: unknown) {
@@ -2014,6 +2040,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.get('/api/affiliates/management/affiliates', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
+      await affiliateService.initialize();
       const affiliates = affiliateService.getAllAffiliates(userRole);
       return res.json({ success: true, affiliates });
     } catch (err: unknown) {
@@ -2040,6 +2067,7 @@ Respond with a strictly valid JSON object matching this schema:
 
   app.get('/api/affiliates/management/offers', async (req: Request, res: Response) => {
     try {
+      await affiliateService.initialize();
       const offers = affiliateService.getOffers(false);
       return res.json({ success: true, offers });
     } catch (err: unknown) {
@@ -2075,6 +2103,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.get('/api/affiliates/management/commissions', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
+      await affiliateService.initialize();
       const commissions = affiliateService.getAllCommissions(userRole);
       return res.json({ success: true, commissions });
     } catch (err: unknown) {
@@ -2109,6 +2138,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.get('/api/affiliates/management/payouts', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
+      await affiliateService.initialize();
       const payouts = affiliateService.getAllPayouts(userRole);
       return res.json({ success: true, payouts });
     } catch (err: unknown) {
