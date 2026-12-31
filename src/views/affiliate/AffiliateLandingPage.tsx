@@ -61,9 +61,7 @@ export const AffiliateLandingPage: React.FC = () => {
             </h1>
 
             <p className="mt-6 text-lg sm:text-xl text-[#CCD2D9] leading-relaxed">
-              Connect ambitious builders, developers, and businesses with authentic computing hardware,
-              enterprise tech equipment, and world-class software engineering cohorts. Earn transparent,
-              server-verified commissions on every qualified referral.
+              Connect ambitious builders, developers, and businesses with selected digital products, marketplace items, and Academy courses. Commission rates are set per active offer.
             </p>
 
             <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -109,7 +107,7 @@ export const AffiliateLandingPage: React.FC = () => {
             {/* Quick Metrics Bar */}
             <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-2xl bg-[#01213D]/40 border border-[#2B7EB5]/20 backdrop-blur-sm">
               <div className="p-3 text-center">
-                <div className="text-2xl sm:text-3xl font-extrabold text-[#08E6F9]">Up to 20%</div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#08E6F9]">Offer-specific</div>
                 <div className="text-xs text-[#CCD2D9] mt-1 font-medium">Commission Rate</div>
               </div>
               <div className="p-3 text-center border-l border-[#2B7EB5]/20">
@@ -121,8 +119,8 @@ export const AffiliateLandingPage: React.FC = () => {
                 <div className="text-xs text-[#CCD2D9] mt-1 font-medium">Low Minimum Payout</div>
               </div>
               <div className="p-3 text-center border-l border-[#2B7EB5]/20">
-                <div className="text-2xl sm:text-3xl font-extrabold text-[#08E6F9]">Real-Time</div>
-                <div className="text-xs text-[#CCD2D9] mt-1 font-medium">Server-Side Tracking</div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#08E6F9]">Backend</div>
+                <div className="text-xs text-[#CCD2D9] mt-1 font-medium">Referral Attribution</div>
               </div>
             </div>
           </div>
@@ -140,7 +138,7 @@ export const AffiliateLandingPage: React.FC = () => {
               How the Nexovira Affiliate Architecture Works
             </p>
             <p className="mt-4 text-[#CCD2D9] text-base">
-              No guesswork or arbitrary adjustments. Every step is cryptographically verified and server-governed.
+              Referral activity is processed by the backend. Commissions are recorded only for eligible offers and qualifying verified payments.
             </p>
           </div>
 
@@ -151,7 +149,7 @@ export const AffiliateLandingPage: React.FC = () => {
               </div>
               <h3 className="text-lg font-bold text-white mb-2">Apply & Review</h3>
               <p className="text-sm text-[#CCD2D9] leading-relaxed">
-                Submit your verified promotional channels and audience details. Our team reviews every application to ensure genuine ecosystem alignment.
+                Submit your promotional channels and audience details. Nexovira management reviews applications before granting affiliate access.
               </p>
             </div>
 
@@ -181,7 +179,7 @@ export const AffiliateLandingPage: React.FC = () => {
               </div>
               <h3 className="text-lg font-bold text-white mb-2">Direct Bank Payout</h3>
               <p className="text-sm text-[#CCD2D9] leading-relaxed">
-                Once the commission hold period concludes, funds become available in your wallet. Request instant payout directly to your verified Nigerian bank account.
+                After a commission is approved and released to your available balance, you can request a withdrawal. Management reviews the request and records the bank-transfer outcome.
               </p>
             </div>
           </div>
@@ -200,7 +198,7 @@ export const AffiliateLandingPage: React.FC = () => {
                 What Can You Promote?
               </p>
               <p className="mt-2 text-[#CCD2D9] text-sm max-w-xl">
-                Only genuine, active inventory and active educational cohorts carry affiliate commissions.
+                Current products, courses, commission rates, and offer availability are shown in the live Eligible Offers catalogue.
               </p>
             </div>
 
@@ -214,82 +212,25 @@ export const AffiliateLandingPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Marketplace Offers Card */}
-            <div className="p-8 rounded-2xl bg-gradient-to-b from-[#01213D]/60 to-[#000000] border border-[#2B7EB5]/30 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="p-3 rounded-xl bg-[#0682F4]/20 text-[#08E6F9]">
-                    <ShoppingBag className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-white">Commercial Marketplace</h3>
-                    <p className="text-xs text-[#CCD2D9]">Hardware & Tech Products</p>
-                  </div>
+            <div className="md:col-span-2 p-8 rounded-2xl bg-gradient-to-b from-[#01213D]/60 to-[#000000] border border-[#2B7EB5]/30">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-3 rounded-xl bg-[#0682F4]/20 text-[#08E6F9]">
+                  <ShoppingBag className="w-6 h-6" />
                 </div>
-
-                <p className="text-sm text-[#CCD2D9] leading-relaxed mb-6">
-                  Earn up to 10% on laptops, noise-cancelling audio devices, ergonomic motorized desks, and computing accessories with guaranteed order verification.
-                </p>
-
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>NEXUS Ultra Laptop 16" Pro:</strong> Earn ₦68,000 NGN (8%)</span>
-                  </li>
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>AeroGlide Wireless Headphones:</strong> Earn ₦12,500 NGN (10%)</span>
-                  </li>
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>OmniDesk Ergonomic Standing Desk:</strong> Earn ₦34,000 NGN (10%)</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="pt-4 border-t border-[#2B7EB5]/20 flex items-center justify-between text-xs text-[#CCD2D9]">
-                <span>Returns protection window: 7 days</span>
-                <span className="text-[#08E6F9] font-semibold">Active Offers</span>
-              </div>
-            </div>
-
-            {/* Academy Offers Card */}
-            <div className="p-8 rounded-2xl bg-gradient-to-b from-[#01213D]/60 to-[#000000] border border-[#2B7EB5]/30 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="p-3 rounded-xl bg-[#0682F4]/20 text-[#08E6F9]">
-                    <BookOpen className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-white">Nexovira Academy</h3>
-                    <p className="text-xs text-[#CCD2D9]">Engineering & AI Cohorts</p>
-                  </div>
+                <div>
+                  <h3 className="text-xl font-bold text-white">Live Eligible Offers</h3>
+                  <p className="text-xs text-[#CCD2D9]">Marketplace, digital products, and Academy</p>
                 </div>
-
-                <p className="text-sm text-[#CCD2D9] leading-relaxed mb-6">
-                  Refer candidates to our intensive technology programs. Earn generous commissions on verified scholarship application fee settlements.
-                </p>
-
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>Applied Generative AI & Agents:</strong> Earn ₦1,000 NGN fixed per student</span>
-                  </li>
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>Full-Stack Modern Web Engineering:</strong> Earn ₦900 NGN (20%)</span>
-                  </li>
-                  <li className="flex items-start gap-2.5 text-[#CCD2D9]">
-                    <CheckCircle className="w-4 h-4 text-[#08E6F9] mt-0.5 shrink-0" />
-                    <span><strong>Enterprise UI/UX Design Systems:</strong> Earn ₦900 NGN (20%)</span>
-                  </li>
-                </ul>
               </div>
-
-              <div className="pt-4 border-t border-[#2B7EB5]/20 flex items-center justify-between text-xs text-[#CCD2D9]">
-                <span>Direct registration settlement</span>
-                <span className="text-[#08E6F9] font-semibold">Active Cohorts</span>
-              </div>
+              <p className="text-sm text-[#CCD2D9] leading-relaxed mb-6">
+                Offer availability and commission terms are configured by Nexovira management. The catalogue shows the current eligible items and their actual rates; products without an active offer do not earn affiliate commission.
+              </p>
+              <button
+                onClick={() => navigate('/affiliate/offers')}
+                className="px-6 py-3 rounded-xl font-semibold text-sm text-white bg-[#0682F4] hover:bg-[#05A9F7] transition cursor-pointer"
+              >
+                View Current Eligible Offers
+              </button>
             </div>
           </div>
         </div>
@@ -315,7 +256,7 @@ export const AffiliateLandingPage: React.FC = () => {
               <ShieldCheck className="w-8 h-8 text-[#08E6F9] mb-4" />
               <h3 className="text-base font-bold text-white mb-2">Anti Self-Referral</h3>
               <p className="text-xs text-[#CCD2D9] leading-relaxed">
-                The attribution engine cross-checks affiliate ownership against customer profiles. Purchasing through one's own referral link is systematically blocked.
+                The commission service checks the affiliate and customer account IDs and rejects detected self-referrals.
               </p>
             </div>
 
@@ -323,15 +264,15 @@ export const AffiliateLandingPage: React.FC = () => {
               <TrendingUp className="w-8 h-8 text-[#08E6F9] mb-4" />
               <h3 className="text-base font-bold text-white mb-2">Server-Authoritative Balances</h3>
               <p className="text-xs text-[#CCD2D9] leading-relaxed">
-                Wallet balances and commission amounts are computed entirely server-side from verified payment provider callbacks. Client parameters are never trusted.
+                Commission amounts are calculated by the backend using the configured offer terms and verified transaction details.
               </p>
             </div>
 
             <div className="p-6 rounded-2xl bg-[#01213D]/30 border border-[#2B7EB5]/20">
               <DollarSign className="w-8 h-8 text-[#08E6F9] mb-4" />
-              <h3 className="text-base font-bold text-white mb-2">Double-Payout Immunity</h3>
+              <h3 className="text-base font-bold text-white mb-2">Payout Review Controls</h3>
               <p className="text-xs text-[#CCD2D9] leading-relaxed">
-                Concurrency locks prevent duplicate payout submissions. Each withdrawal request maps directly to settled commission records with full audit tracking.
+                The system blocks a second active withdrawal request for the same affiliate. Management must confirm and record a transfer reference before marking a payout complete.
               </p>
             </div>
           </div>
