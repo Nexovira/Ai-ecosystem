@@ -1499,29 +1499,25 @@ class AffiliateService {
     status: AffiliateStatus,
     userRole: string
   ): Promise<AffiliateProfile> {
+    await this.initialize();
     if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
+    if (!['APPROVED', 'SUSPENDED', 'REJECTED'].includes(status)) {
+      throw new Error('Invalid affiliate status.');
+    }
 
     const aff = this.affiliates.get(affiliateId);
-    if (!aff) {
-      throw new Error('Affiliate not found.');
-    }
+    if (!aff) throw new Error('Affiliate not found.');
 
+    const updatedAt = new Date().toISOString();
+    if (!db) throw new Error('Affiliate profile storage is unavailable.');
+    await updateDoc(doc(db, 'affiliateProfiles', aff.affiliateId), {
+      status,
+      updatedAt,
+    });
     aff.status = status;
-    aff.updatedAt = new Date().toISOString();
-
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'affiliateProfiles', aff.affiliateId), {
-          status: aff.status,
-          updatedAt: aff.updatedAt,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
+    aff.updatedAt = updatedAt;
     return aff;
   }
 
