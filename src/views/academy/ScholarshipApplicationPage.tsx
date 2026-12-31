@@ -176,7 +176,7 @@ export const ScholarshipApplicationPage: React.FC<ScholarshipApplicationPageProp
           <Lock className="w-12 h-12 text-[#08E6F9] mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-white mb-2">Registration Form Locked</h2>
           <p className="text-sm text-[#CCD2D9] mb-6">
-            {error || 'A verified ₦4,500 NGN scholarship fee payment is required to unlock this registration form.'}
+            {error || 'A verified application-fee payment is required to unlock this registration form.'}
           </p>
           <button
             onClick={() => navigate('/academy/courses')}
@@ -200,7 +200,7 @@ export const ScholarshipApplicationPage: React.FC<ScholarshipApplicationPageProp
                 <CheckCircle2 className="w-5 h-5 text-[#01213D]" />
               </div>
               <span className="font-bold text-[#08E6F9]">1. Payment Verified</span>
-              <span className="text-[10px] text-[#CCD2D9]">₦4,500 Paid</span>
+              <span className="text-[10px] text-[#CCD2D9]">Payment verified</span>
             </div>
             <div className="flex flex-col items-center">
               <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#0682F4] to-[#08E6F9] text-[#01213D] font-bold flex items-center justify-center mb-1 animate-pulse">
