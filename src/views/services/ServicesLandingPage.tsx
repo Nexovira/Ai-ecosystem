@@ -287,6 +287,7 @@ export const ServicesLandingPage: React.FC = () => {
             </Button>
           </div>
 
+          {experts.length === 0 && <div className="rounded-2xl border border-[#0682F4]/20 bg-[#01213D] p-8 text-center text-sm text-[#CCD2D9]">No approved expert profiles have been published yet. Check back as specialists are reviewed and added.</div>}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {experts.slice(0, 6).map((expert) => (
               <div
