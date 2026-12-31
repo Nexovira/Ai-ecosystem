@@ -730,17 +730,23 @@ class AffiliateService {
     this.commissions.set(commissionId, commission);
     affiliate.totalConversions = (affiliate.totalConversions || 0) + 1;
 
-    if (db) {
-      try {
-        await setDoc(doc(db, 'affiliateCommissions', commissionId), commission).catch(() => null);
-        await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
-          totalConversions: affiliate.totalConversions,
-          updatedAt: new Date().toISOString(),
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
+    if (!db) {
+      this.commissions.delete(commissionId);
+      affiliate.totalConversions = Math.max(0, (affiliate.totalConversions || 1) - 1);
+      return null;
     }
+    try {
+      await setDoc(doc(db, 'affiliateCommissions', commissionId), commission);
+    } catch (error) {
+      this.commissions.delete(commissionId);
+      affiliate.totalConversions = Math.max(0, (affiliate.totalConversions || 1) - 1);
+      console.error('Affiliate commission persistence failed:', error);
+      return null;
+    }
+    await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
+      totalConversions: affiliate.totalConversions,
+      updatedAt: new Date().toISOString(),
+    }).catch((error) => console.warn('Affiliate conversion counter update failed:', error));
 
     // Dispatch real in-app notification to affiliate
     notificationService.dispatch({
@@ -850,17 +856,23 @@ class AffiliateService {
     this.commissions.set(commissionId, commission);
     affiliate.totalConversions = (affiliate.totalConversions || 0) + 1;
 
-    if (db) {
-      try {
-        await setDoc(doc(db, 'affiliateCommissions', commissionId), commission).catch(() => null);
-        await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
-          totalConversions: affiliate.totalConversions,
-          updatedAt: new Date().toISOString(),
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
+    if (!db) {
+      this.commissions.delete(commissionId);
+      affiliate.totalConversions = Math.max(0, (affiliate.totalConversions || 1) - 1);
+      return null;
     }
+    try {
+      await setDoc(doc(db, 'affiliateCommissions', commissionId), commission);
+    } catch (error) {
+      this.commissions.delete(commissionId);
+      affiliate.totalConversions = Math.max(0, (affiliate.totalConversions || 1) - 1);
+      console.error('Affiliate commission persistence failed:', error);
+      return null;
+    }
+    await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
+      totalConversions: affiliate.totalConversions,
+      updatedAt: new Date().toISOString(),
+    }).catch((error) => console.warn('Affiliate conversion counter update failed:', error));
 
     // Dispatch real in-app notification to affiliate
     notificationService.dispatch({
