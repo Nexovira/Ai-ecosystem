@@ -37,9 +37,7 @@ class AffiliateService {
   private payouts: Map<string, PayoutRequest> = new Map();
   private initialized: boolean = false;
 
-  constructor() {
-    this.seedInitialOffers();
-  }
+  constructor() {}
 
   private seedInitialOffers() {
     const initialOffers: EligibleOffer[] = [
@@ -128,6 +126,16 @@ class AffiliateService {
             this.affiliates.set(id, { ...data, affiliateId: id });
             this.affiliateByUserId.set(data.userId, id);
             this.affiliateByCode.set(data.affiliateCode.toUpperCase(), id);
+          });
+        }
+
+        // Load offers explicitly configured by management; do not seed fictional products or rates.
+        const offerSnap = await getDocs(collection(db, 'eligibleOffers')).catch(() => null);
+        if (offerSnap && !offerSnap.empty) {
+          offerSnap.forEach((docSnap) => {
+            const data = docSnap.data() as EligibleOffer;
+            const id = data.offerId || docSnap.id;
+            this.offers.set(id, { ...data, offerId: id });
           });
         }
 
