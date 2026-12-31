@@ -212,7 +212,7 @@ class AffiliateService {
   }): Promise<{ success: boolean; application?: AffiliateApplication; profile?: AffiliateProfile; error?: string }> {
     await this.initialize();
 
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(params.userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(params.userRole)) {
       return { success: false, error: 'Forbidden: Management role required.' };
     }
 
@@ -431,7 +431,7 @@ class AffiliateService {
 
   public async saveOffer(offerData: Partial<EligibleOffer>, userRole: string): Promise<EligibleOffer> {
     await this.initialize();
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
 
@@ -482,7 +482,7 @@ class AffiliateService {
     userRole: string
   ): Promise<{ success: boolean; mode: 'DEACTIVATED'; message: string }> {
     await this.initialize();
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
 
@@ -917,7 +917,7 @@ class AffiliateService {
     userRole: string;
   }): Promise<CommissionRecord> {
     await this.initialize();
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(params.userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(params.userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
     if (!['PENDING', 'APPROVED', 'AVAILABLE', 'REVERSED'].includes(params.status)) {
@@ -1486,7 +1486,7 @@ class AffiliateService {
   // ==========================================
 
   public getAllApplications(userRole: string): AffiliateApplication[] {
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     return Array.from(this.applications.values()).sort(
@@ -1495,7 +1495,7 @@ class AffiliateService {
   }
 
   public getAllAffiliates(userRole: string): AffiliateProfile[] {
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     return Array.from(this.affiliates.values()).sort(
@@ -1509,7 +1509,7 @@ class AffiliateService {
     userRole: string
   ): Promise<AffiliateProfile> {
     await this.initialize();
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     if (!['APPROVED', 'SUSPENDED', 'REJECTED'].includes(status)) {
@@ -1531,7 +1531,7 @@ class AffiliateService {
   }
 
   public getAllCommissions(userRole: string): CommissionRecord[] {
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     return Array.from(this.commissions.values()).sort(
@@ -1540,7 +1540,7 @@ class AffiliateService {
   }
 
   public getAllPayouts(userRole: string): PayoutRequest[] {
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     return Array.from(this.payouts.values()).sort(
@@ -1557,7 +1557,7 @@ class AffiliateService {
     userRole: string;
   }): Promise<PayoutRequest> {
     await this.initialize();
-    if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(params.userRole)) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(params.userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
     if (!['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'].includes(params.status)) {
