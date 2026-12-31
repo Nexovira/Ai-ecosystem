@@ -1440,7 +1440,7 @@ class AffiliateService {
         accountName: affiliate.payoutProfile.accountName,
       },
       status: 'REQUESTED',
-      provider: 'PAYSTACK',
+      provider: 'MANUAL',
       requestedDate: new Date().toISOString(),
     };
 
