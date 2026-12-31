@@ -1729,6 +1729,7 @@ Respond with a strictly valid JSON object matching this schema:
       }
 
       await affiliateService.initialize();
+      await affiliateService.initialize();
       const profile = affiliateService.getAffiliateByUserId(userId);
       if (!profile || profile.status !== 'APPROVED') {
         return res.status(403).json({ success: false, error: 'Approved affiliate account required' });
@@ -1784,6 +1785,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const { offerId } = req.body;
       const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
       const protocol = req.get('x-forwarded-proto') || req.protocol || 'http';
@@ -1980,6 +1982,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const profile = affiliateService.getAffiliateByUserId(userId);
       if (!profile) {
         return res.status(404).json({ success: false, error: 'Affiliate not found' });
@@ -2067,6 +2070,7 @@ Respond with a strictly valid JSON object matching this schema:
 
   app.get('/api/affiliates/management/offers', async (req: Request, res: Response) => {
     try {
+      await affiliateService.initialize();
       await affiliateService.initialize();
       const offers = affiliateService.getOffers(false);
       return res.json({ success: true, offers });
