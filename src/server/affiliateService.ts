@@ -629,16 +629,22 @@ class AffiliateService {
     this.clicks.set(referralId, clickEvent);
     affiliate.totalClicks = (affiliate.totalClicks || 0) + 1;
 
-    if (db) {
-      try {
-        await setDoc(doc(db, 'referralClicks', referralId), clickEvent).catch(() => null);
-        await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
-          totalClicks: affiliate.totalClicks,
-          updatedAt: new Date().toISOString(),
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
+    if (!db) {
+      this.clicks.delete(referralId);
+      affiliate.totalClicks = Math.max(0, (affiliate.totalClicks || 1) - 1);
+      return { success: false, targetPath };
+    }
+    try {
+      await setDoc(doc(db, 'referralClicks', referralId), clickEvent);
+      await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
+        totalClicks: affiliate.totalClicks,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      this.clicks.delete(referralId);
+      affiliate.totalClicks = Math.max(0, (affiliate.totalClicks || 1) - 1);
+      console.error('Affiliate referral click persistence failed:', error);
+      return { success: false, targetPath };
     }
 
     return { success: true, referralId, targetPath, affiliate };
