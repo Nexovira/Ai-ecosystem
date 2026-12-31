@@ -174,10 +174,9 @@ export const CourseDirectoryPage: React.FC = () => {
         ) : filteredAndSortedCourses.length === 0 ? (
           <div className="p-16 rounded-2xl bg-[#01213D] border border-[#0682F4]/20 text-center max-w-xl mx-auto">
             <BookOpen className="w-12 h-12 text-[#08E6F9] mx-auto mb-4 opacity-50" />
-            <h3 className="text-xl font-bold text-white mb-2">No Matching Courses Found</h3>
+            <h3 className="text-xl font-bold text-white mb-2">{courses.length === 0 ? 'No published courses yet' : 'No Matching Courses Found'}</h3>
             <p className="text-sm text-[#CCD2D9] mb-6">
-              We couldn&apos;t find courses matching your current filters. Try selecting a different category or clearing
-              your search term.
+              {courses.length === 0 ? 'Nexovira Academy will display course information here once a course is published.' : 'We couldn’t find courses matching your current filters. Try selecting a different category or clearing your search term.'}
             </p>
             <button
               onClick={() => {
