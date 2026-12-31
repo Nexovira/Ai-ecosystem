@@ -152,7 +152,7 @@ export const CustomerAcademyPage: React.FC = () => {
                         {/* Payment Status */}
                         <div className="px-2.5 py-1 rounded-md bg-[#0682F4]/20 text-[#08E6F9] text-xs font-bold flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Fee: ₦{payment?.amount?.toLocaleString() || 'Not available'} Paid</span>
+                          <span>{payment?.amount != null ? `Fee: ₦${payment.amount.toLocaleString()} Paid` : "Payment verified"}</span>
                         </div>
 
                         {/* Application Status */}
