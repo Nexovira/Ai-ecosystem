@@ -972,6 +972,19 @@ class AffiliateService {
       const wallet = await walletService.getOrCreateWallet(
         affiliate.userId, 'AFFILIATE', 'AFFILIATE_EARNINGS', affiliate.fullName || 'Nexovira Affiliate'
       );
+      const credit = await walletService.postLedgerEntry({
+        walletId: wallet.walletId,
+        entryType: 'CREDIT',
+        direction: 'CREDIT',
+        balanceCategory: 'PENDING',
+        amount: commission.commissionAmount,
+        sourceType: 'COMMISSION',
+        sourceReferenceId: commission.commissionId,
+        description: `Affiliate commission credit: ${commission.orderReference || commission.commissionId}`,
+        actorId: 'SYSTEM',
+        idempotencyKey: `${commission.sourceType === 'ACADEMY_COURSE' ? 'aff_comm_aca_' : 'aff_comm_mkt_'}${commission.commissionId}`,
+      });
+      if (!credit.success) throw new Error(credit.error || 'Commission credit could not be posted.');
       const reversal = await walletService.postLedgerEntry({
         walletId: wallet.walletId,
         entryType: 'REVERSAL',
