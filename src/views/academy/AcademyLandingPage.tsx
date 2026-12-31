@@ -157,6 +157,9 @@ export const AcademyLandingPage: React.FC = () => {
             </p>
           </div>
 
+          {categories.length === 0 ? (
+            <p className="text-center text-sm text-[#CCD2D9]">Course categories will appear here when Academy courses are published.</p>
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {categories.map((cat) => (
               <button
@@ -178,6 +181,7 @@ export const AcademyLandingPage: React.FC = () => {
               </button>
             ))}
           </div>
+          )}
         </div>
       </section>
 
