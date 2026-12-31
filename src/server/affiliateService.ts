@@ -1340,9 +1340,10 @@ class AffiliateService {
         await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
           payoutProfile,
           updatedAt: affiliate.updatedAt,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
+        });
+      } catch (error) {
+        console.error('Affiliate payout profile persistence failed:', error);
+        return { success: false, error: 'Bank details could not be saved. Please try again.' };
       }
     }
 
@@ -1431,9 +1432,11 @@ class AffiliateService {
 
     if (db) {
       try {
-        await setDoc(doc(db, 'affiliatePayouts', payoutId), payout).catch(() => null);
-      } catch {
-        // Preserved in memory cache
+        await setDoc(doc(db, 'affiliatePayouts', payoutId), payout);
+      } catch (error) {
+        this.payouts.delete(payoutId);
+        console.error('Affiliate payout request persistence failed:', error);
+        return { success: false, error: 'Your payout request could not be saved. Please try again.' };
       }
     }
 
@@ -1607,9 +1610,10 @@ class AffiliateService {
           completedDate: payout.completedDate,
           failureReason: payout.failureReason,
           internalNotes: payout.internalNotes,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
+        });
+      } catch (error) {
+        console.error('Affiliate payout review persistence failed:', error);
+        throw new Error('Payout status could not be saved. Please retry.');
       }
     }
 
