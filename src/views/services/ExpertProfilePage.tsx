@@ -240,7 +240,7 @@ export const ExpertProfilePage: React.FC<ExpertProfilePageProps> = ({ slugOrId }
               <ul className="space-y-2.5 text-xs text-[#CCD2D9] pt-2">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#08E6F9] shrink-0 mt-0.5" />
-                  <span>Platform escrow & milestone verification</span>
+                  <span>Project updates and milestone status</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#08E6F9] shrink-0 mt-0.5" />
