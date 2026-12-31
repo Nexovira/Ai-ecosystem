@@ -731,26 +731,25 @@ class AffiliateService {
       }
     }
 
-    // Calculate commission across eligible items
+    // Calculate commission only for items covered by active, management-configured offers.
     let totalCommission = 0;
-    let primaryRate = affiliate.defaultCommissionRate || 10;
-    let commissionType: 'PERCENTAGE' | 'FIXED_AMOUNT' = 'PERCENTAGE';
+    let eligibleGross = 0;
 
     for (const item of params.items) {
       const offer = this.getOfferByTarget(item.productId);
-      if (offer && offer.commissionEnabled) {
-        if (offer.commissionType === 'PERCENTAGE') {
-          totalCommission += (item.price * item.quantity * offer.commissionValue) / 100;
-        } else {
-          totalCommission += offer.commissionValue * item.quantity;
-        }
+      if (!offer || !offer.commissionEnabled || offer.status !== 'ACTIVE') continue;
+      const quantity = Math.max(0, Number(item.quantity) || 0);
+      const lineGross = Math.max(0, Number(item.price) || 0) * quantity;
+      eligibleGross += lineGross;
+      if (offer.commissionType === 'PERCENTAGE') {
+        totalCommission += (lineGross * offer.commissionValue) / 100;
       } else {
-        // Fallback default commission
-        totalCommission += (item.price * item.quantity * primaryRate) / 100;
+        totalCommission += offer.commissionValue * quantity;
       }
     }
 
-    if (totalCommission <= 0) return null;
+    if (totalCommission <= 0 || eligibleGross <= 0) return null;
+    const effectiveCommissionRate = Math.round((totalCommission / eligibleGross) * 10000) / 100;
 
     const commissionId = `comm-mkt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const commission: CommissionRecord = {
@@ -762,8 +761,8 @@ class AffiliateService {
       orderReference: params.orderReference,
       customerUserId: params.customerUserId,
       grossTransactionAmount: params.grossAmount,
-      commissionType,
-      commissionRate: primaryRate,
+      commissionType: 'PERCENTAGE',
+      commissionRate: effectiveCommissionRate,
       commissionAmount: Math.round(totalCommission),
       currency: 'NGN',
       status: 'PENDING',
