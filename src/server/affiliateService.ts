@@ -41,12 +41,11 @@ class AffiliateService {
 
   public async initialize(): Promise<void> {
     if (this.initialized) return;
-    this.initialized = true;
 
     try {
       if (db) {
         // Sync applications from Supabase single source of truth
-        const appSnap = await getDocs(collection(db, 'affiliateApplications')).catch(() => null);
+        const appSnap = await getDocs(collection(db, 'affiliateApplications'));
         if (appSnap && !appSnap.empty) {
           appSnap.forEach((docSnap) => {
             const data = docSnap.data() as AffiliateApplication;
@@ -56,7 +55,7 @@ class AffiliateService {
         }
 
         // Sync affiliate profiles from Supabase
-        const affSnap = await getDocs(collection(db, 'affiliateProfiles')).catch(() => null);
+        const affSnap = await getDocs(collection(db, 'affiliateProfiles'));
         if (affSnap && !affSnap.empty) {
           affSnap.forEach((docSnap) => {
             const data = docSnap.data() as AffiliateProfile;
@@ -68,7 +67,7 @@ class AffiliateService {
         }
 
         // Load offers explicitly configured by management; do not seed fictional products or rates.
-        const offerSnap = await getDocs(collection(db, 'eligibleOffers')).catch(() => null);
+        const offerSnap = await getDocs(collection(db, 'eligibleOffers'));
         if (offerSnap && !offerSnap.empty) {
           offerSnap.forEach((docSnap) => {
             const data = docSnap.data() as EligibleOffer;
@@ -78,7 +77,7 @@ class AffiliateService {
         }
 
         // Sync commissions from Supabase
-        const commSnap = await getDocs(collection(db, 'affiliateCommissions')).catch(() => null);
+        const commSnap = await getDocs(collection(db, 'affiliateCommissions'));
         if (commSnap && !commSnap.empty) {
           commSnap.forEach((docSnap) => {
             const data = docSnap.data() as CommissionRecord;
@@ -88,7 +87,7 @@ class AffiliateService {
         }
 
         // Sync payouts from Supabase
-        const paySnap = await getDocs(collection(db, 'affiliatePayouts')).catch(() => null);
+        const paySnap = await getDocs(collection(db, 'affiliatePayouts'));
         if (paySnap && !paySnap.empty) {
           paySnap.forEach((docSnap) => {
             const data = docSnap.data() as PayoutRequest;
@@ -97,8 +96,11 @@ class AffiliateService {
           });
         }
       }
+      this.initialized = true;
     } catch (err) {
-      console.warn('Supabase affiliate initialization notice:', err);
+      this.initialized = false;
+      console.error('Supabase affiliate initialization failed:', err);
+      throw new Error('Affiliate data could not be loaded from Supabase.');
     }
   }
 
