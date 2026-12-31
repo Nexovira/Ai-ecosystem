@@ -1547,8 +1547,11 @@ class AffiliateService {
     }
 
     // Authoritative amount calculation (Never trust client amount blindly)
-    const amount = requestedAmount
-      ? Math.min(requestedAmount, wallet.availableBalance)
+    if (requestedAmount !== undefined && (!Number.isFinite(requestedAmount) || requestedAmount <= 0)) {
+      return { success: false, error: 'Enter a valid positive withdrawal amount.' };
+    }
+    const amount = requestedAmount !== undefined
+      ? Math.min(Math.floor(requestedAmount), wallet.availableBalance)
       : wallet.availableBalance;
 
     if (amount < wallet.minimumPayoutAmount) {
@@ -1716,6 +1719,15 @@ class AffiliateService {
       throw new Error('Payout request not found.');
     }
 
+    if (params.status === 'COMPLETED' && !String(params.providerReference || payout.providerReference || '').trim()) {
+      throw new Error('A bank transfer reference is required before marking a payout completed.');
+    }
+    if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(payout.status) && payout.status !== params.status) {
+      throw new Error('A finalized payout cannot be changed to another status.');
+    }
+    if (params.status === 'COMPLETED' && !['PROCESSING', 'UNDER_REVIEW', 'REQUESTED'].includes(payout.status)) {
+      throw new Error('This payout is not in a state that can be completed.');
+    }
     payout.status = params.status;
     payout.providerReference = params.providerReference || payout.providerReference;
     payout.failureReason = params.failureReason;
