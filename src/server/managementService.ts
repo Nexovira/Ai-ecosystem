@@ -118,127 +118,86 @@ export class ManagementService {
    * Aggregates real operational dashboard metrics from authoritative single sources of truth.
    */
   async getDashboardMetrics(): Promise<ManagementDashboardMetrics> {
-    // 1. Users & Registration Metrics
-    const users = await this.getAllUsers();
-    const activeUsers = users.filter((u) => u.accountStatus === 'ACTIVE').length;
-    const restrictedUsers = users.filter((u) => u.accountStatus === 'RESTRICTED').length;
-    const suspendedUsers = users.filter((u) => u.accountStatus === 'SUSPENDED').length;
-    const underReviewUsers = users.filter((u) => u.accountStatus === 'UNDER_REVIEW').length;
-    const verifiedUsers = users.filter((u) => Boolean(u.emailVerified)).length;
-    const pendingVerificationUsers = users.filter((u) => !u.emailVerified).length;
+    // Read each dashboard domain from its authoritative Supabase collection.
+    // Do not use UI demo data or application-derived placeholder expert profiles.
+    const [users, products, orders, courseSnap, academyAppSnap, expertSnap, requestSnap] = await Promise.all([
+      this.getAllUsers(),
+      commerceService.getAllProductsForManagement(),
+      commerceService.getAllOrdersForManagement(),
+      getDocs(collection(db, 'courses')),
+      getDocs(collection(db, 'scholarshipApplications')),
+      getDocs(collection(db, 'experts')),
+      getDocs(collection(db, 'projectRequests')),
+    ]);
 
-    const now = new Date();
-    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).getTime();
-    const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-    const thirtyDaysAgo = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+    await affiliateService.initialize();
 
-    let newToday = 0;
-    let newThisWeek = 0;
-    let newThisMonth = 0;
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+    const newToday = users.filter((u) => u.createdAt && new Date(u.createdAt).getTime() >= startOfToday.getTime()).length;
+    const newThisWeek = users.filter((u) => u.createdAt && new Date(u.createdAt).getTime() >= sevenDaysAgo).length;
+    const newThisMonth = users.filter((u) => u.createdAt && new Date(u.createdAt).getTime() >= thirtyDaysAgo).length;
 
-    users.forEach((u) => {
-      const createdTime = u.createdAt ? new Date(u.createdAt).getTime() : 0;
-      if (createdTime >= startOfToday) newToday++;
-      if (createdTime >= sevenDaysAgo) newThisWeek++;
-      if (createdTime >= thirtyDaysAgo) newThisMonth++;
-    });
+    const courses = courseSnap.docs.map((d) => ({ ...d.data(), courseId: d.data().courseId || d.id }));
+    const academyApplications = academyAppSnap.docs.map((d) => d.data());
+    const experts = expertSnap.docs.map((d) => ({ ...d.data(), expertId: d.data().expertId || d.id }));
+    const requests = requestSnap.docs.map((d) => d.data());
 
-    // 2. Marketplace & Products
-    const products = await commerceService.getAllProductsForManagement();
     const activeProducts = products.filter((p) => p.productStatus === 'PUBLISHED' && p.isApproved).length;
     const pendingProducts = products.filter((p) => p.productStatus === 'DRAFT' || !p.isApproved).length;
-
-    // 3. Orders
-    const orders = await commerceService.getAllOrdersForManagement();
-    const pendingPayment = orders.filter((o) => o.orderStatus === 'PENDING_PAYMENT').length;
-    const paymentConfirmed = orders.filter((o) => o.orderStatus === 'PAYMENT_CONFIRMED').length;
-    const processing = orders.filter((o) => o.orderStatus === 'PROCESSING').length;
-    const shipped = orders.filter((o) => o.orderStatus === 'SHIPPED').length;
-    const delivered = orders.filter((o) => o.orderStatus === 'DELIVERED').length;
-    const cancelled = orders.filter((o) => o.orderStatus === 'CANCELLED' || o.orderStatus === 'REFUNDED').length;
-    const totalRevenue = orders
-      .filter((o) => o.paymentStatus === 'SUCCESS')
-      .reduce((sum, o) => sum + o.total, 0);
-
-    // 4. Sellers
-    let totalSellers = 0;
-    let verifiedSellers = 0;
-    try {
-      const sSnap = await getDocs(collection(db, 'sellers'));
-      totalSellers = sSnap.size;
-      sSnap.forEach((d) => {
-        const s = d.data();
-        if (s.verificationStatus === 'VERIFIED') verifiedSellers++;
-      });
-    } catch {
-      // Graceful fallback
-    }
-
-    // 5. Academy
-    const academyApps = academyService.getAllApplications('SUPER_ADMIN');
-    const courses = academyService.getCourses();
-    const acceptedApps = academyApps.filter((a) => a.application.status === 'ACCEPTED').length;
-    const pendingApps = academyApps.filter((a) =>
-      ['SUBMITTED', 'PAYMENT_PENDING', 'FORM_IN_PROGRESS', 'UNDER_REVIEW'].includes(a.application.status)
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'SUCCESS');
+    const totalRevenue = paidOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+    const acceptedApplications = academyApplications.filter((a) => a.status === 'ACCEPTED').length;
+    const pendingApplications = academyApplications.filter((a) =>
+      ['SUBMITTED', 'PAYMENT_PENDING', 'FORM_IN_PROGRESS', 'UNDER_REVIEW'].includes(a.status)
     ).length;
-
-    // 6. Services & Experts
-    const requests = await servicesService.getAllRequestsForManagement();
-    const experts = await servicesService.getAllExpertsForManagement();
     const openRequests = requests.filter((r) => r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW').length;
     const assignedRequests = requests.filter((r) => r.status === 'ASSIGNED' || r.status === 'ACCEPTED').length;
     const inProgressRequests = requests.filter((r) => r.status === 'IN_PROGRESS').length;
     const completedRequests = requests.filter((r) => r.status === 'COMPLETED').length;
-    const verifiedExperts = experts.filter((e) => e.verificationStatus === 'VERIFIED').length;
-
-    // 7. Affiliates & Payouts
-    const affApps = affiliateService.getAllApplications('SUPER_ADMIN');
+    const affiliateApplications = affiliateService.getAllApplications('SUPER_ADMIN');
     const payouts = affiliateService.getAllPayouts('SUPER_ADMIN');
-    const approvedAffiliates = affApps.filter((a) => a.status === 'APPROVED').length;
-    const pendingAffApps = affApps.filter((a) => a.status === 'PENDING_REVIEW').length;
-    const pendingPayouts = payouts.filter((p) => p.status === 'REQUESTED' || p.status === 'UNDER_REVIEW').length;
+    const commissions = affiliateService.getAllCommissions('SUPER_ADMIN');
+    const pendingPayouts = payouts.filter((p) => ['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING'].includes(p.status)).length;
 
     return {
       users: {
         total: users.length,
-        verified: verifiedUsers,
-        pendingVerification: pendingVerificationUsers,
-        active: activeUsers,
-        restricted: restrictedUsers,
-        suspended: suspendedUsers,
-        underReview: underReviewUsers,
-        newToday,
-        newThisWeek,
-        newThisMonth,
+        verified: users.filter((u) => Boolean(u.emailVerified)).length,
+        pendingVerification: users.filter((u) => !u.emailVerified).length,
+        active: users.filter((u) => u.accountStatus === 'ACTIVE').length,
+        restricted: users.filter((u) => u.accountStatus === 'RESTRICTED').length,
+        suspended: users.filter((u) => u.accountStatus === 'SUSPENDED').length,
+        underReview: users.filter((u) => u.accountStatus === 'UNDER_REVIEW').length,
+        newToday, newThisWeek, newThisMonth,
       },
       marketplace: {
         totalProducts: products.length,
         activeProducts,
         pendingProducts,
-        totalSellers,
-        verifiedSellers,
+        totalSellers: 0,
+        verifiedSellers: 0,
       },
       orders: {
         totalOrders: orders.length,
-        pendingPayment,
-        paymentConfirmed,
-        processing,
-        shipped,
-        delivered,
-        cancelled,
+        pendingPayment: orders.filter((o) => o.orderStatus === 'PENDING_PAYMENT').length,
+        paymentConfirmed: orders.filter((o) => o.orderStatus === 'PAYMENT_CONFIRMED').length,
+        processing: orders.filter((o) => o.orderStatus === 'PROCESSING').length,
+        shipped: orders.filter((o) => o.orderStatus === 'SHIPPED').length,
+        delivered: orders.filter((o) => o.orderStatus === 'DELIVERED').length,
+        cancelled: orders.filter((o) => o.orderStatus === 'CANCELLED' || o.orderStatus === 'REFUNDED').length,
         totalRevenue,
       },
-      payments: {
-        totalCount: orders.filter((o) => o.paymentStatus === 'SUCCESS').length,
-        totalAmount: totalRevenue,
-        verifiedCount: orders.filter((o) => o.paymentStatus === 'SUCCESS').length,
-      },
+      payments: { totalCount: paidOrders.length, totalAmount: totalRevenue, verifiedCount: paidOrders.length },
       academy: {
         totalCourses: courses.length,
-        publishedCourses: courses.filter((c) => c.status === 'PUBLISHED').length,
-        totalApplications: academyApps.length,
-        acceptedApplications: acceptedApps,
-        pendingApplications: pendingApps,
+        publishedCourses: courses.filter((course) => course.status === 'PUBLISHED').length,
+        totalApplications: academyApplications.length,
+        acceptedApplications,
+        pendingApplications,
       },
       services: {
         totalRequests: requests.length,
@@ -247,20 +206,20 @@ export class ManagementService {
         inProgressRequests,
         completedRequests,
         totalExperts: experts.length,
-        verifiedExperts,
+        verifiedExperts: experts.filter((expert) =>
+          expert.verificationStatus === 'VERIFIED' && expert.profileVisibility === 'PUBLIC'
+        ).length,
       },
       affiliates: {
-        totalApplications: affApps.length,
-        approvedAffiliates,
-        pendingApplications: pendingAffApps,
-        pendingCommissionsAmount: 0,
-        availableCommissionsAmount: 0,
+        totalApplications: affiliateApplications.length,
+        approvedAffiliates: affiliateApplications.filter((app) => app.status === 'APPROVED').length,
+        pendingApplications: affiliateApplications.filter((app) => app.status === 'PENDING_REVIEW').length,
+        pendingCommissionsAmount: commissions.filter((commission) => commission.status === 'PENDING' || commission.status === 'APPROVED').reduce((sum, commission) => sum + (Number(commission.commissionAmount) || 0), 0),
+        availableCommissionsAmount: commissions.filter((commission) => commission.status === 'AVAILABLE').reduce((sum, commission) => sum + (Number(commission.commissionAmount) || 0), 0),
         totalPayoutRequests: payouts.length,
         pendingPayoutRequests: pendingPayouts,
       },
-      notifications: {
-        unreadCount: 0,
-      },
+      notifications: { unreadCount: 0 },
     };
   }
 
