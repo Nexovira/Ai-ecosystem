@@ -1552,93 +1552,112 @@ class AffiliateService {
     userRole: string;
   }): Promise<PayoutRequest> {
     await this.initialize();
-
     if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(params.userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
-
-    const payout = this.payouts.get(params.payoutId);
-    if (!payout) {
-      throw new Error('Payout request not found.');
+    if (!['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'].includes(params.status)) {
+      throw new Error('Invalid payout status.');
     }
 
+    const payout = this.payouts.get(params.payoutId);
+    if (!payout) throw new Error('Payout request not found.');
+    if (['COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'].includes(payout.status)) {
+      if (payout.status === params.status) return payout;
+      throw new Error('A finalized payout cannot be changed to another status.');
+    }
     if (params.status === 'COMPLETED' && !String(params.providerReference || payout.providerReference || '').trim()) {
       throw new Error('A bank transfer reference is required before marking a payout completed.');
     }
-    if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(payout.status) && payout.status !== params.status) {
-      throw new Error('A finalized payout cannot be changed to another status.');
-    }
-    if (params.status === 'COMPLETED' && !['PROCESSING', 'UNDER_REVIEW', 'REQUESTED'].includes(payout.status)) {
-      throw new Error('This payout is not in a state that can be completed.');
-    }
-    payout.status = params.status;
-    payout.providerReference = params.providerReference || payout.providerReference;
-    payout.failureReason = params.failureReason;
-    payout.internalNotes = params.internalNotes;
 
-    if (params.status === 'PROCESSING') {
-      payout.processedDate = new Date().toISOString();
-    } else if (params.status === 'COMPLETED') {
-      payout.completedDate = new Date().toISOString();
+    const affiliate = this.affiliates.get(payout.affiliateId);
+    if (!affiliate) throw new Error('The affiliate profile for this payout could not be found.');
+    const now = new Date().toISOString();
+    const next: PayoutRequest = {
+      ...payout,
+      status: params.status,
+      providerReference: String(params.providerReference || payout.providerReference || '').trim() || undefined,
+      failureReason: params.failureReason,
+      internalNotes: params.internalNotes,
+      processedDate: params.status === 'PROCESSING' ? now : payout.processedDate,
+      completedDate: params.status === 'COMPLETED' ? now : payout.completedDate,
+    };
 
-      // Mark commissions as PAID up to this payout amount
-      let remainingToMark = payout.amount;
-      for (const comm of this.commissions.values()) {
-        if (comm.affiliateId === payout.affiliateId && comm.status === 'AVAILABLE') {
-          if (remainingToMark >= comm.commissionAmount) {
-            comm.status = 'PAID';
-            comm.paidDate = new Date().toISOString();
-            remainingToMark -= comm.commissionAmount;
-          }
-        }
+    if (params.status === 'COMPLETED') {
+      // A completed bank transfer must debit the affiliate's available wallet balance.
+      const wallet = await walletService.getOrCreateWallet(
+        affiliate.userId,
+        'AFFILIATE',
+        'AFFILIATE_EARNINGS',
+        affiliate.fullName || 'Nexovira Affiliate'
+      );
+      const debit = await walletService.postLedgerEntry({
+        walletId: wallet.walletId,
+        entryType: 'PAYOUT',
+        direction: 'DEBIT',
+        balanceCategory: 'AVAILABLE',
+        amount: payout.amount,
+        sourceType: 'PAYOUT_COMPLETED',
+        sourceReferenceId: payout.payoutId,
+        description: `Affiliate bank payout completed: ${payout.payoutId}`,
+        actorId: params.userRole,
+        idempotencyKey: `affiliate_payout_completed_${payout.payoutId}`,
+        metadata: { providerReference: next.providerReference, bankName: payout.accountDetails.bankName },
+      });
+      if (!debit.success) {
+        throw new Error(debit.error || 'The affiliate wallet could not be debited for this payout.');
       }
-    }
 
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'affiliatePayouts', payout.payoutId), {
-          status: payout.status,
-          providerReference: payout.providerReference,
-          processedDate: payout.processedDate,
-          completedDate: payout.completedDate,
-          failureReason: payout.failureReason,
-          internalNotes: payout.internalNotes,
+      // Keep the commission ledger in sync with the completed full-balance withdrawal.
+      for (const commission of this.commissions.values()) {
+        if (commission.affiliateId !== payout.affiliateId || commission.status !== 'AVAILABLE') continue;
+        const paidDate = now;
+        if (!db) throw new Error('Affiliate commission storage is unavailable.');
+        await updateDoc(doc(db, 'affiliateCommissions', commission.commissionId), {
+          status: 'PAID',
+          paidDate,
         });
-      } catch (error) {
-        console.error('Affiliate payout review persistence failed:', error);
-        throw new Error('Payout status could not be saved. Please retry.');
+        commission.status = 'PAID';
+        commission.paidDate = paidDate;
       }
     }
 
-    const aff = this.affiliates.get(payout.affiliateId);
-    if (aff) {
-      if (params.status === 'COMPLETED') {
-        notificationService.dispatch({
-          recipientUserId: aff.userId,
-          type: 'PAYOUT_COMPLETED',
-          category: 'PAYOUT',
-          title: 'Payout Completed!',
-          message: `Your withdrawal of ₦${payout.amount.toLocaleString()} NGN has been disbursed to your verified bank account (${payout.accountDetails.bankName}).`,
-          relatedEntityType: 'PAYOUT',
-          relatedEntityId: payout.payoutId,
-          actionUrl: '/affiliate/wallet',
-          priority: 'HIGH',
-          idempotencyKey: `payout_done_${payout.payoutId}`,
-        }).catch(() => {});
-      } else if (params.status === 'FAILED' || params.status === 'CANCELLED') {
-        notificationService.dispatch({
-          recipientUserId: aff.userId,
-          type: 'PAYOUT_FAILED',
-          category: 'PAYOUT',
-          title: 'Payout Request Declined',
-          message: `Your withdrawal request for ₦${payout.amount.toLocaleString()} NGN could not be processed. Reason: ${payout.failureReason || 'Verification requirements not met'}.`,
-          relatedEntityType: 'PAYOUT',
-          relatedEntityId: payout.payoutId,
-          actionUrl: '/affiliate/payout',
-          priority: 'HIGH',
-          idempotencyKey: `payout_failed_${payout.payoutId}`,
-        }).catch(() => {});
-      }
+    if (!db) throw new Error('Affiliate payout storage is unavailable.');
+    await updateDoc(doc(db, 'affiliatePayouts', payout.payoutId), {
+      status: next.status,
+      providerReference: next.providerReference,
+      processedDate: next.processedDate,
+      completedDate: next.completedDate,
+      failureReason: next.failureReason,
+      internalNotes: next.internalNotes,
+    });
+    Object.assign(payout, next);
+
+    if (params.status === 'COMPLETED') {
+      notificationService.dispatch({
+        recipientUserId: affiliate.userId,
+        type: 'PAYOUT_COMPLETED',
+        category: 'PAYOUT',
+        title: 'Payout Completed',
+        message: `Your withdrawal of ₦${payout.amount.toLocaleString()} NGN has been marked completed. Transfer reference: ${payout.providerReference}.`,
+        relatedEntityType: 'PAYOUT',
+        relatedEntityId: payout.payoutId,
+        actionUrl: '/affiliate/wallet',
+        priority: 'HIGH',
+        idempotencyKey: `payout_done_${payout.payoutId}`,
+      }).catch(() => {});
+    } else if (params.status === 'FAILED' || params.status === 'REJECTED' || params.status === 'CANCELLED') {
+      notificationService.dispatch({
+        recipientUserId: affiliate.userId,
+        type: 'PAYOUT_FAILED',
+        category: 'PAYOUT',
+        title: 'Payout Request Not Completed',
+        message: `Your withdrawal request for ₦${payout.amount.toLocaleString()} NGN was not completed. Reason: ${payout.failureReason || 'Please contact Nexovira support for details'}.`,
+        relatedEntityType: 'PAYOUT',
+        relatedEntityId: payout.payoutId,
+        actionUrl: '/affiliate/payout',
+        priority: 'HIGH',
+        idempotencyKey: `payout_failed_${payout.payoutId}`,
+      }).catch(() => {});
     }
 
     return payout;
