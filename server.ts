@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import path from 'path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { db, configureSupabaseTokenProvider, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './src/lib/supabaseRecords';
@@ -1596,7 +1597,7 @@ Respond with a strictly valid JSON object matching this schema:
         affiliateCode,
         destinationSlug,
         offerId,
-        ipHash: ip ? Buffer.from(ip).toString('base64').slice(0, 16) : undefined,
+        ipHash: ip ? createHash('sha256').update(ip).digest('hex').slice(0, 16) : undefined,
         userAgent,
       });
 
@@ -1639,7 +1640,7 @@ Respond with a strictly valid JSON object matching this schema:
         affiliateCode,
         destinationSlug,
         offerId,
-        ipHash: ip ? Buffer.from(ip).toString('base64').slice(0, 16) : undefined,
+        ipHash: ip ? createHash('sha256').update(ip).digest('hex').slice(0, 16) : undefined,
         userAgent,
       });
 
