@@ -1154,7 +1154,7 @@ class AffiliateService {
 
   public async updateAffiliateProfile(userId: string, data: {
     phone: string;
-    promotionChannels: string[];
+    platformLinks: string;
     audienceDescription: string;
   }): Promise<{ success: boolean; profile?: AffiliateProfile; error?: string }> {
     await this.initialize();
@@ -1163,19 +1163,18 @@ class AffiliateService {
       return { success: false, error: 'An approved affiliate account is required.' };
     }
     const phone = String(data.phone || '').trim();
-    const channels = Array.isArray(data.promotionChannels)
-      ? data.promotionChannels.map((item) => String(item).trim()).filter(Boolean).slice(0, 20)
-      : [];
+    const platformLinks = String(data.platformLinks || '').trim();
     const audienceDescription = String(data.audienceDescription || '').trim();
     if (!phone || phone.length > 40) return { success: false, error: 'Enter a valid contact phone number.' };
+    if (platformLinks.length > 2000) return { success: false, error: 'Promotion links are too long.' };
     if (audienceDescription.length > 2000) return { success: false, error: 'Audience description is too long.' };
 
     const updatedAt = new Date().toISOString();
-    const next = { ...affiliate, phone, promotionChannels: channels, audienceDescription, updatedAt };
+    const next = { ...affiliate, phone, platformLinks, audienceDescription, updatedAt };
     if (db) {
       try {
         await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
-          phone, promotionChannels: channels, audienceDescription, updatedAt,
+          phone, platformLinks, audienceDescription, updatedAt,
         });
       } catch (error) {
         console.error('Affiliate profile persistence failed:', error);
