@@ -207,29 +207,4 @@ export const INITIAL_SERVICE_CATEGORIES: ServiceCategory[] = [
   },
 ];
 
-export const INITIAL_EXPERTS: ExpertProfile[] = [
-  {
-    expertId: 'exp-musa-uways',
-    userId: 'user-expert-musa-uways',
-    fullName: 'Musa Uways',
-    professionalTitle: 'Web Developer',
-    profileImage: '',
-    bio: 'Professional Web Developer specializing in responsive design, modern web applications, scalable client architectures, and UI/UX engineering. Lead Course Instructor for UI/UX Design at Nexovira Academy.',
-    skills: ['Web Development', 'Frontend Engineering', 'Responsive Design', 'JavaScript', 'TypeScript', 'React', 'HTML5/CSS3', 'UI/UX Design'],
-    serviceCategories: ['web-development'],
-    yearsOfExperience: 6,
-    portfolioLinks: [
-      { title: 'Nexovira Digital Ecosystem Platform', url: 'https://nexovira.name.ng', description: 'Production web application architecture and design systems engineering.' },
-      { title: 'High-Converting Responsive Web Solutions', url: 'https://nexovira.name.ng/services', description: 'Enterprise frontend development and mobile-first responsive interfaces.' }
-    ],
-    location: 'Nigeria',
-    languages: ['English'],
-    availabilityStatus: 'AVAILABLE',
-    profileVisibility: 'PUBLIC',
-    verificationStatus: 'VERIFIED',
-    completedProjectsCount: 24,
-    rating: 5.0,
-    createdAt: '2026-02-01T00:00:00.000Z',
-    updatedAt: '2026-11-05T00:00:00.000Z',
-  },
-];
+export const INITIAL_EXPERTS: ExpertProfile[] = []; // Public expert profiles must come from approved Supabase records.
