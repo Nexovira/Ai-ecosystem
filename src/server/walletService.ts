@@ -407,8 +407,14 @@ export class WalletService {
     actorId: string;
     idempotencyKey: string;
   }): Promise<{ success: boolean; entry?: LedgerEntry; error?: string }> {
+    await this.initializeFromSupabase();
     const { walletId, amount, sourceType, sourceReferenceId, description, actorId, idempotencyKey } = params;
     const roundedAmount = roundMoney(amount);
+
+    if (idempotencyKey && this.ledgerByIdempotency.has(idempotencyKey)) {
+      const existingEntry = this.ledger.get(this.ledgerByIdempotency.get(idempotencyKey)!);
+      if (existingEntry) return { success: true, entry: existingEntry };
+    }
 
     const wallet = this.wallets.get(walletId);
     if (!wallet) return { success: false, error: 'Wallet not found.' };
