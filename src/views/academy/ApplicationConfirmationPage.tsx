@@ -92,7 +92,7 @@ export const ApplicationConfirmationPage: React.FC<ApplicationConfirmationPagePr
           </h1>
 
           <p className="text-base sm:text-lg text-[#CCD2D9] max-w-xl mx-auto leading-relaxed mb-8">
-            Your Nexovira Academy scholarship application has been successfully submitted and verified.
+            Your Nexovira Academy application has been submitted. You can follow its review status below.
           </p>
 
           {/* Course Details Card */}
@@ -113,7 +113,7 @@ export const ApplicationConfirmationPage: React.FC<ApplicationConfirmationPagePr
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
               <div>
                 <span className="text-[#CCD2D9] block">Tuition Coverage:</span>
-                <span className="font-bold text-[#08E6F9]">100% Scholarship</span>
+                <span className="font-bold text-[#08E6F9]">Application submitted</span>
               </div>
               <div>
                 <span className="text-[#CCD2D9] block">Application Fee:</span>
@@ -139,7 +139,7 @@ export const ApplicationConfirmationPage: React.FC<ApplicationConfirmationPagePr
                 </div>
                 <div>
                   <h4 className="text-base font-bold text-white">Your Cohort WhatsApp Community is Active!</h4>
-                  <p className="text-xs text-[#08E6F9]">Join your peers and mentor for live onboarding &amp; announcements.</p>
+                  <p className="text-xs text-[#08E6F9]">Use the course community link provided for cohort updates and communication.</p>
                 </div>
               </div>
               <a
@@ -174,7 +174,7 @@ export const ApplicationConfirmationPage: React.FC<ApplicationConfirmationPagePr
                 <li className="flex items-start gap-2">
                   <span className="text-[#08E6F9] font-bold">&bull;</span>
                   <span>
-                    Once accepted, your course-specific WhatsApp group link unlocks so you can meet your mentor and cohort.
+                    If a course community link is provided, it will be available here after the required approval.
                   </span>
                 </li>
               </ul>
