@@ -2083,7 +2083,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.post('/api/affiliates/management/offers', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const offer = affiliateService.saveOffer(req.body, userRole);
+      const offer = await affiliateService.saveOffer(req.body, userRole);
       return res.json({ success: true, offer });
     } catch (err: unknown) {
       console.error('Error saving offer:', err);
@@ -2095,7 +2095,7 @@ Respond with a strictly valid JSON object matching this schema:
   app.delete('/api/affiliates/management/offers/:offerId', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      const result = affiliateService.deleteOffer(req.params.offerId, userRole);
+      const result = await affiliateService.deleteOffer(req.params.offerId, userRole);
       return res.json(result);
     } catch (err: unknown) {
       console.error('Error deleting offer:', err);
