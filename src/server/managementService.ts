@@ -120,7 +120,7 @@ export class ManagementService {
   async getDashboardMetrics(): Promise<ManagementDashboardMetrics> {
     // Read each dashboard domain from its authoritative Supabase collection.
     // Do not use UI demo data or application-derived placeholder expert profiles.
-    const [users, products, orders, courseSnap, academyAppSnap, expertSnap, requestSnap] = await Promise.all([
+    const [users, products, orders, courseSnap, academyAppSnap, expertSnap, requestSnap, sellerSnap] = await Promise.all([
       this.getAllUsers(),
       commerceService.getAllProductsForManagement(),
       commerceService.getAllOrdersForManagement(),
@@ -143,7 +143,7 @@ export class ManagementService {
 
     const courses = courseSnap.docs.map((d) => ({ ...d.data(), courseId: d.data().courseId || d.id }));
     const academyApplications = academyAppSnap.docs.map((d) => d.data());
-    const experts = expertSnap.docs.map((d) => ({ ...d.data(), expertId: d.data().expertId || d.id }));
+    const experts = expertSnap.docs.map((d) => ({ ...d.data(), expertId: d.data().expertId || d.id }));\n    const sellers = sellerSnap.docs.map((d) => d.data());\n    const catalogProducts = products.filter((product) => product.productStatus !== 'ARCHIVED');
     const requests = requestSnap.docs.map((d) => d.data());
 
     const activeProducts = products.filter((p) => p.productStatus === 'PUBLISHED' && p.isApproved).length;
