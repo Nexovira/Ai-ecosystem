@@ -198,80 +198,32 @@ export const ManagementAffiliatePage: React.FC = () => {
     if (!selectedApp || !profile?.role || !user) return;
     setIsProcessingReview(true);
     setActionError(null);
+    setActionSuccess(null);
 
     try {
-      let handled = false;
-      try {
-        const res = await fetch(
-          `/api/affiliates/management/applications/${selectedApp.applicationId}/review`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-user-id': user.uid,
-              'x-user-role': profile.role,
-              'x-user-email': user.email || '',
-            },
-            body: JSON.stringify({ status, reviewNotes }),
-          }
-        );
-
-        const parsed = await safeParseApiResponse(res);
-        if (parsed.ok && parsed.data?.success) {
-          handled = true;
+      const res = await fetch(
+        `/api/affiliates/management/applications/${encodeURIComponent(selectedApp.applicationId)}/review`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-id': user.uid,
+            'x-user-role': profile.role,
+            'x-user-email': user.email || '',
+          },
+          body: JSON.stringify({ status, reviewNotes }),
         }
-      } catch (networkErr) {
-        console.warn('API review endpoint error, using Supabase directly:', networkErr);
+      );
+      const parsed = await safeParseApiResponse(res);
+      if (!parsed.ok || !parsed.data?.success) {
+        throw new Error(parsed.error || parsed.data?.error || 'The application review could not be saved.');
       }
-
-      // If API was not reachable or serverless function errored, write directly to Supabase (admin authorized)
-      if (!handled && db) {
-        const now = new Date().toISOString();
-        const appRef = doc(db, 'affiliateApplications', selectedApp.applicationId);
-        await updateDoc(appRef, {
-          status,
-          reviewNotes: reviewNotes || undefined,
-          reviewedAt: now,
-          reviewedBy: user.email || user.uid,
-          updatedAt: now,
-        });
-
-        if (status === 'APPROVED') {
-          const affRef = doc(db, 'affiliateProfiles', selectedApp.userId);
-          const existingSnap = await getDoc(affRef);
-          if (!existingSnap.exists()) {
-            const newProfile: AffiliateProfile = {
-              affiliateId: selectedApp.userId,
-              userId: selectedApp.userId,
-              affiliateCode: (
-                selectedApp.fullName.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'NEX'
-              ) + Math.random().toString(36).substring(2, 6).toUpperCase(),
-              fullName: selectedApp.fullName,
-              email: selectedApp.email,
-              phone: selectedApp.phone,
-              status: 'APPROVED',
-              promotionChannels: selectedApp.promotionChannels || [],
-              audienceDescription: selectedApp.audienceDescription,
-              totalClicks: 0,
-              totalConversions: 0,
-              defaultCommissionRate: 10,
-              createdAt: now,
-              updatedAt: now,
-            };
-            await setDoc(affRef, newProfile);
-          } else {
-            await updateDoc(affRef, { status: 'APPROVED', updatedAt: now });
-          }
-        }
-        handled = true;
-      }
-
       setActionSuccess(`Application ${status.toLowerCase()} successfully.`);
       setSelectedApp(null);
       setReviewNotes('');
       await loadManagementData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Review action failed');
+      setActionError(err instanceof Error ? err.message : 'Review action failed.');
     } finally {
       setIsProcessingReview(false);
     }
