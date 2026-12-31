@@ -89,9 +89,9 @@ export const ManagementAffiliatePage: React.FC = () => {
     targetTitle: '',
     targetSlug: '',
     targetPrice: 0,
-    commissionEnabled: true,
+    commissionEnabled: false,
     commissionType: 'PERCENTAGE',
-    commissionValue: 10,
+    commissionValue: 0,
     status: 'ACTIVE',
   });
   const [deleteConfirmOffer, setDeleteConfirmOffer] = useState<EligibleOffer | null>(null);
@@ -699,9 +699,9 @@ export const ManagementAffiliatePage: React.FC = () => {
                     targetTitle: '',
                     targetSlug: '',
                     targetPrice: 0,
-                    commissionEnabled: true,
+                    commissionEnabled: false,
                     commissionType: 'PERCENTAGE',
-                    commissionValue: 10,
+                    commissionValue: 0,
                     status: 'ACTIVE',
                   });
                   setShowOfferModal(true);
@@ -1250,7 +1250,7 @@ export const ManagementAffiliatePage: React.FC = () => {
               </p>
               <div className="p-3.5 rounded-xl bg-[#000000]/60 border border-[#2B7EB5]/20 text-[11px] text-[#CCD2D9] space-y-1">
                 <p className="font-semibold text-white">Lineage Protection:</p>
-                <p>If past customer orders or affiliate commissions are logged for this offer, it will be safely deactivated (<span className="font-mono text-amber-400">status: INACTIVE, commissionEnabled: false</span>) to preserve historical accounting and commission audit trails. If no referrals depend on it, it will be permanently deleted.</p>
+                <p>The offer will be paused and removed from the active affiliate catalogue. Its existing referral and commission records will be retained for audit history.</p>
               </div>
               <div className="flex justify-end gap-3 pt-2">
                 <button
