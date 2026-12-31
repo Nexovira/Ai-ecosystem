@@ -46,7 +46,7 @@ export const CustomerAcademyPage: React.FC = () => {
                 STUDENT ACADEMY HUB
               </h1>
               <p className="mt-1 text-sm text-[#CCD2D9]">
-                Track your scholarship applications, review statuses, and access course WhatsApp learning groups.
+                Track your Academy applications, review their status and access course community links when provided.
               </p>
             </div>
 
@@ -134,7 +134,7 @@ export const CustomerAcademyPage: React.FC = () => {
                             </span>
                           )}
                           <span>&bull;</span>
-                          <span>Instructor: {course?.instructorName || 'Nexovira Faculty'}</span>
+                          <span>Instructor: {course?.instructorName || 'Not assigned'}</span>
                           <span>&bull;</span>
                           <span>
                             {application.submittedDate
@@ -152,7 +152,7 @@ export const CustomerAcademyPage: React.FC = () => {
                         {/* Payment Status */}
                         <div className="px-2.5 py-1 rounded-md bg-[#0682F4]/20 text-[#08E6F9] text-xs font-bold flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Fee: ₦{payment?.amount?.toLocaleString() || '4,500'} Paid</span>
+                          <span>Fee: ₦{payment?.amount?.toLocaleString() || 'Not available'} Paid</span>
                         </div>
 
                         {/* Application Status */}
