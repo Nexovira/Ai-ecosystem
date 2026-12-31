@@ -424,30 +424,8 @@ class AffiliateService {
     let affId = this.affiliateByUserId.get(userId);
     let profile = affId ? this.affiliates.get(affId) : undefined;
 
-    // Self-healing: If application was approved but profile was not indexed in memory, initialize it
-    if (latestApp?.status === 'APPROVED' && !profile) {
-      affId = `aff-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const affCode = `NEX-AFF-${Math.floor(10000 + Math.random() * 90000)}`;
-      profile = {
-        affiliateId: affId,
-        userId: latestApp.userId,
-        affiliateCode: affCode,
-        fullName: latestApp.fullName,
-        email: latestApp.email,
-        phone: latestApp.phone,
-        status: 'APPROVED',
-        defaultCommissionRate: 10,
-        promotionChannels: latestApp.promotionChannels,
-        audienceDescription: latestApp.audienceDescription,
-        totalClicks: 0,
-        totalConversions: 0,
-        createdAt: latestApp.reviewedDate || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      this.affiliates.set(affId, profile);
-      this.affiliateByUserId.set(userId, affId);
-      this.affiliateByCode.set(affCode.toUpperCase(), affId);
-    }
+    // Never invent a replacement affiliate code when an approved profile is missing.
+    // The approval remains visible, but management must repair the persisted profile.
 
     if (profile) {
       return {
