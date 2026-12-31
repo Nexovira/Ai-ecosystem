@@ -1600,16 +1600,20 @@ Respond with a strictly valid JSON object matching this schema:
         userAgent,
       });
 
-      // Set 30-day attribution cookie
-      res.cookie('nexovira_aff_ref', affiliateCode.toUpperCase().trim(), {
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-        httpOnly: false,
-        sameSite: 'lax',
-        path: '/',
-      });
+      // Only valid, active affiliate codes may replace the visitor's 30-day attribution cookie.
+      if (trackResult.success) {
+        res.cookie('nexovira_aff_ref', affiliateCode.toUpperCase().trim(), {
+          maxAge: 30 * 24 * 60 * 60 * 1000,
+          httpOnly: false,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+        });
+      }
 
-      const separator = trackResult.targetPath.includes('?') ? '&' : '?';
-      const redirectUrl = `${trackResult.targetPath}${separator}ref=${encodeURIComponent(affiliateCode.toUpperCase().trim())}`;
+      const redirectUrl = trackResult.success
+        ? `${trackResult.targetPath}${trackResult.targetPath.includes('?') ? '&' : '?'}ref=${encodeURIComponent(affiliateCode.toUpperCase().trim())}`
+        : trackResult.targetPath;
       return res.redirect(redirectUrl);
     } catch (err: unknown) {
       console.error('Referral redirect error:', err);
