@@ -1036,11 +1036,17 @@ class AffiliateService {
       const existingWallets = walletService.getAllWallets();
       const affWal = existingWallets.find((w) => w.ownerId === aff.userId && w.walletType === 'AFFILIATE_EARNINGS');
       if (affWal) {
+        const reservedForPayouts = Array.from(this.payouts.values())
+          .filter((payout) =>
+            payout.affiliateId === affiliateId &&
+            ['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING'].includes(payout.status)
+          )
+          .reduce((sum, payout) => sum + payout.amount, 0);
         return {
           affiliateId,
           currency: 'NGN',
           pendingBalance: affWal.pendingBalance,
-          availableBalance: affWal.availableBalance,
+          availableBalance: Math.max(0, affWal.availableBalance - reservedForPayouts),
           paidBalance: affWal.lifetimeDebited,
           reversedBalance: 0,
           totalEarned: affWal.lifetimeCredited,
