@@ -270,7 +270,7 @@ export const AffiliatePayoutPage: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#01213D] border border-[#0682F4]/40 text-[#08E6F9] text-xs font-semibold uppercase tracking-wider mb-2">
               <CreditCard className="w-3.5 h-3.5" />
-              Paystack Bank Settlement
+              Bank Payout Setup
             </div>
             <h1 className="text-3xl font-extrabold tracking-tight">Affiliate Payout Settings</h1>
             <p className="text-xs sm:text-sm text-[#CCD2D9] mt-1">
