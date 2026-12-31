@@ -440,6 +440,12 @@ export class WalletService {
       };
     }
 
+    const previousState = {
+      pendingBalance: wallet.pendingBalance,
+      availableBalance: wallet.availableBalance,
+      updatedAt: wallet.updatedAt,
+    };
+
     // Debit pending
     wallet.pendingBalance = roundMoney(wallet.pendingBalance - roundedAmount);
     // Credit available
@@ -477,16 +483,19 @@ export class WalletService {
     }
 
     try {
-      await Promise.all([
-        setDoc(doc(db, 'walletLedger', entryId), entry).catch(() => null),
-        updateDoc(doc(db, 'wallets', walletId), {
-          pendingBalance: wallet.pendingBalance,
-          availableBalance: wallet.availableBalance,
-          updatedAt: wallet.updatedAt,
-        }).catch(() => null),
-      ]);
-    } catch {
-      // Memory state intact
+      await setDoc(doc(db, 'walletLedger', entryId), entry);
+      await updateDoc(doc(db, 'wallets', walletId), {
+        pendingBalance: wallet.pendingBalance,
+        availableBalance: wallet.availableBalance,
+        updatedAt: wallet.updatedAt,
+      });
+    } catch (error) {
+      Object.assign(wallet, previousState);
+      this.ledger.delete(entryId);
+      if (idempotencyKey) this.ledgerByIdempotency.delete(idempotencyKey);
+      await deleteDoc(doc(db, 'walletLedger', entryId)).catch(() => {});
+      console.error('Wallet release persistence failed:', error);
+      return { success: false, error: 'Wallet release could not be saved. Please retry.' };
     }
 
     return { success: true, entry };
