@@ -235,11 +235,11 @@ class AffiliateService {
 
       if (!affId) {
         affId = `aff-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-        // Generate unique code: e.g. NEX-AFF-83194
-        affCode = `NEX-AFF-${Math.floor(10000 + Math.random() * 90000)}`;
+        // Derive a stable, collision-resistant code from the persisted application ID.
+        affCode = `NEX-AFF-${String(application.applicationId).replace(/[^a-zA-Z0-9]/g, '').slice(-10).toUpperCase()}`;
       } else {
         const existing = this.affiliates.get(affId);
-        affCode = existing?.affiliateCode || `NEX-AFF-${Math.floor(10000 + Math.random() * 90000)}`;
+        affCode = existing?.affiliateCode || `NEX-AFF-${String(application.applicationId).replace(/[^a-zA-Z0-9]/g, '').slice(-10).toUpperCase()}`;
       }
 
       profile = {
@@ -250,7 +250,6 @@ class AffiliateService {
         email: application.email,
         phone: application.phone,
         status: 'APPROVED',
-        defaultCommissionRate: 10,
         promotionChannels: application.promotionChannels,
         audienceDescription: application.audienceDescription,
         totalClicks: 0,
