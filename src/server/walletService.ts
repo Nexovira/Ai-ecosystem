@@ -6,6 +6,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
   limit as supabaseLimit,
@@ -306,6 +307,16 @@ export class WalletService {
       }
     }
 
+    // Keep a rollback snapshot until both the ledger row and wallet balance are persisted.
+    const previousState = {
+      pendingBalance: wallet.pendingBalance,
+      availableBalance: wallet.availableBalance,
+      heldBalance: wallet.heldBalance,
+      lifetimeCredited: wallet.lifetimeCredited,
+      lifetimeDebited: wallet.lifetimeDebited,
+      updatedAt: wallet.updatedAt,
+    };
+
     // Atomic Balance Mutation
     let newPending = wallet.pendingBalance;
     let newAvailable = wallet.availableBalance;
@@ -375,21 +386,24 @@ export class WalletService {
       this.ledgerByIdempotency.set(idempotencyKey, entryId);
     }
 
-    // Persist to Supabase asynchronously with memory fallback
+    // Persist the ledger entry first, then the balance snapshot. Roll back memory if either write fails.
     try {
-      await Promise.all([
-        setDoc(doc(db, 'walletLedger', entryId), entry).catch(() => null),
-        updateDoc(doc(db, 'wallets', walletId), {
-          pendingBalance: newPending,
-          availableBalance: newAvailable,
-          heldBalance: newHeld,
-          lifetimeCredited: newLifetimeCredited,
-          lifetimeDebited: newLifetimeDebited,
-          updatedAt: now,
-        }).catch(() => null),
-      ]);
-    } catch {
-      // Memory state is maintained authoritatively
+      await setDoc(doc(db, 'walletLedger', entryId), entry);
+      await updateDoc(doc(db, 'wallets', walletId), {
+        pendingBalance: newPending,
+        availableBalance: newAvailable,
+        heldBalance: newHeld,
+        lifetimeCredited: newLifetimeCredited,
+        lifetimeDebited: newLifetimeDebited,
+        updatedAt: now,
+      });
+    } catch (error) {
+      Object.assign(wallet, previousState);
+      this.ledger.delete(entryId);
+      if (idempotencyKey) this.ledgerByIdempotency.delete(idempotencyKey);
+      await deleteDoc(doc(db, 'walletLedger', entryId)).catch(() => {});
+      console.error('Wallet ledger persistence failed:', error);
+      return { success: false, error: 'Wallet transaction could not be saved. Please retry.' };
     }
 
     return { success: true, entry };
