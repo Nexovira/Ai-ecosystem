@@ -1817,6 +1817,7 @@ Respond with a strictly valid JSON object matching this schema:
         return res.status(401).json({ success: false, error: 'Authentication required' });
       }
 
+      await affiliateService.initialize();
       const profile = affiliateService.getAffiliateByUserId(userId);
       if (!profile || profile.status !== 'APPROVED') {
         return res.status(403).json({ success: false, error: 'Approved affiliate account required' });
