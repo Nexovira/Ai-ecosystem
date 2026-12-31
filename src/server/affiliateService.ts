@@ -442,8 +442,8 @@ class AffiliateService {
     const targetTitle = String(offerData.targetTitle || existing?.targetTitle || '').trim();
     const targetSlug = String(offerData.targetSlug || existing?.targetSlug || '').trim().replace(/^\/+|\/+$/g, '');
     const commissionType = offerData.commissionType || existing?.commissionType || 'PERCENTAGE';
-    const commissionValue = offerData.commissionValue ?? existing?.commissionValue ?? 10;
-    const commissionEnabled = offerData.commissionEnabled ?? existing?.commissionEnabled ?? true;
+    const commissionEnabled = offerData.commissionEnabled ?? existing?.commissionEnabled ?? false;
+    const commissionValue = offerData.commissionValue ?? existing?.commissionValue ?? 0;
 
     if (!targetId || !targetTitle || !targetSlug) throw new Error('Offer target ID, title, and URL slug are required.');
     if (!Number.isFinite(commissionValue) || commissionValue < 0 || (commissionEnabled && commissionValue <= 0)) {
@@ -467,7 +467,7 @@ class AffiliateService {
       commissionValue,
       currency: 'NGN',
       minPayoutConditions: offerData.minPayoutConditions || existing?.minPayoutConditions,
-      status: offerData.status || existing?.status || 'ACTIVE',
+      status: offerData.status || existing?.status || (commissionEnabled ? 'ACTIVE' : 'PAUSED'),
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
