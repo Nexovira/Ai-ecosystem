@@ -1308,41 +1308,44 @@ class AffiliateService {
       return { success: false, error: 'Affiliate profile not found.' };
     }
 
-    // Verify account details
+    // Verify account ownership and resolve the bank name from Paystack's live directory.
     const verification = await this.verifyBankAccount({
       accountNumber: payoutData.accountNumber,
       bankCode: payoutData.bankCode,
+      clientIdentifier: userId,
     });
-
     if (!verification.success) {
       return { success: false, error: verification.error || 'Bank account verification failed.' };
     }
+    const bankDirectory = await this.getBankList('nigeria');
+    const verifiedBank = bankDirectory.banks.find((bank) => bank.code === payoutData.bankCode);
+    if (!verifiedBank) {
+      return { success: false, error: 'The selected bank could not be confirmed in the live Paystack directory.' };
+    }
 
     const payoutProfile: PayoutProfile = {
-      bankName: payoutData.bankName,
-      bankCode: payoutData.bankCode,
-      accountNumber: payoutData.accountNumber,
+      bankName: verifiedBank.name,
+      bankCode: verifiedBank.code,
+      accountNumber: verification.accountNumber || payoutData.accountNumber,
       accountNumberMasked: `******${payoutData.accountNumber.slice(-4)}`,
       accountName: verification.accountName || payoutData.accountName,
       isVerified: true,
       verifiedAt: new Date().toISOString(),
     };
-
-    affiliate.payoutProfile = payoutProfile;
-    affiliate.updatedAt = new Date().toISOString();
-
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
-          payoutProfile,
-          updatedAt: affiliate.updatedAt,
-        });
-      } catch (error) {
-        console.error('Affiliate payout profile persistence failed:', error);
-        return { success: false, error: 'Bank details could not be saved. Please try again.' };
-      }
+    const updatedAt = new Date().toISOString();
+    if (!db) return { success: false, error: 'Affiliate profile storage is unavailable.' };
+    try {
+      await updateDoc(doc(db, 'affiliateProfiles', affiliate.affiliateId), {
+        payoutProfile,
+        updatedAt,
+      });
+    } catch (error) {
+      console.error('Affiliate payout profile persistence failed:', error);
+      return { success: false, error: 'Bank details could not be saved. Please try again.' };
     }
 
+    affiliate.payoutProfile = payoutProfile;
+    affiliate.updatedAt = updatedAt;
     return { success: true, profile: affiliate };
   }
 
