@@ -918,113 +918,110 @@ class AffiliateService {
     userRole: string;
   }): Promise<CommissionRecord> {
     await this.initialize();
-
     if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(params.userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
-
-    const comm = this.commissions.get(params.commissionId);
-    if (!comm) {
-      throw new Error('Commission record not found.');
+    if (!['PENDING', 'APPROVED', 'AVAILABLE', 'REVERSED'].includes(params.status)) {
+      throw new Error('Use the payout workflow to mark a commission as paid.');
     }
 
-    comm.status = params.status;
+    const commission = this.commissions.get(params.commissionId);
+    if (!commission) throw new Error('Commission record not found.');
+    if (commission.status === 'PAID' || commission.status === 'REVERSED') {
+      if (commission.status === params.status) return commission;
+      throw new Error('A paid or reversed commission cannot be changed.');
+    }
+    if (commission.status === params.status) return commission;
+
+    const affiliate = this.affiliates.get(commission.affiliateId);
+    if (!affiliate) throw new Error('Affiliate profile for this commission could not be found.');
+    const now = new Date().toISOString();
+
+    // Apply the corresponding wallet movement first. Its idempotency key makes retries safe.
     if (params.status === 'AVAILABLE') {
-      comm.availableDate = new Date().toISOString();
-    } else if (params.status === 'PAID') {
-      comm.paidDate = new Date().toISOString();
+      if (!['PENDING', 'APPROVED'].includes(commission.status)) {
+        throw new Error('Only pending or approved commissions can be released.');
+      }
+      const wallet = await walletService.getOrCreateWallet(
+        affiliate.userId, 'AFFILIATE', 'AFFILIATE_EARNINGS', affiliate.fullName || 'Nexovira Affiliate'
+      );
+      const release = await walletService.releasePendingToAvailable({
+        walletId: wallet.walletId,
+        amount: commission.commissionAmount,
+        sourceType: 'COMMISSION',
+        sourceReferenceId: commission.commissionId,
+        description: `Affiliate commission released: ${commission.orderReference || commission.commissionId}`,
+        actorId: params.userRole,
+        idempotencyKey: `comm_release_${commission.commissionId}`,
+      });
+      if (!release.success) throw new Error(release.error || 'Commission funds could not be released.');
     } else if (params.status === 'REVERSED') {
-      comm.reversalReason = params.reversalReason || 'Order cancelled or refunded';
+      const wallet = await walletService.getOrCreateWallet(
+        affiliate.userId, 'AFFILIATE', 'AFFILIATE_EARNINGS', affiliate.fullName || 'Nexovira Affiliate'
+      );
+      const reversal = await walletService.postLedgerEntry({
+        walletId: wallet.walletId,
+        entryType: 'REVERSAL',
+        direction: 'DEBIT',
+        balanceCategory: commission.status === 'AVAILABLE' ? 'AVAILABLE' : 'PENDING',
+        amount: commission.commissionAmount,
+        sourceType: 'REFUND_ADJUSTMENT',
+        sourceReferenceId: commission.commissionId,
+        description: `Commission reversed: ${params.reversalReason || 'Order cancelled or refunded'}`,
+        actorId: params.userRole,
+        idempotencyKey: `comm_reversal_${commission.commissionId}`,
+      });
+      if (!reversal.success) throw new Error(reversal.error || 'Commission reversal could not be posted.');
     }
 
-    if (params.internalNotes) {
-      comm.internalNotes = params.internalNotes;
+    const next: CommissionRecord = {
+      ...commission,
+      status: params.status,
+      availableDate: params.status === 'AVAILABLE' ? now : commission.availableDate,
+      reversalReason: params.status === 'REVERSED'
+        ? (params.reversalReason || 'Order cancelled or refunded')
+        : commission.reversalReason,
+      internalNotes: params.internalNotes || commission.internalNotes,
+    };
+    if (!db) throw new Error('Affiliate commission storage is unavailable.');
+    await updateDoc(doc(db, 'affiliateCommissions', commission.commissionId), {
+      status: next.status,
+      availableDate: next.availableDate,
+      reversalReason: next.reversalReason,
+      internalNotes: next.internalNotes,
+    });
+    Object.assign(commission, next);
+
+    if (params.status === 'AVAILABLE') {
+      notificationService.dispatch({
+        recipientUserId: affiliate.userId,
+        type: 'COMMISSION_AVAILABLE',
+        category: 'AFFILIATE',
+        title: 'Commission Now Available',
+        message: `Your commission of ₦${commission.commissionAmount.toLocaleString()} NGN for ${commission.orderReference || 'a qualifying referral'} is now available for payout.`,
+        relatedEntityType: 'COMMISSION',
+        relatedEntityId: commission.commissionId,
+        actionUrl: '/affiliate/wallet',
+        priority: 'NORMAL',
+        idempotencyKey: `comm_avail_${commission.commissionId}`,
+      }).catch(() => {});
+    } else if (params.status === 'REVERSED') {
+      notificationService.dispatch({
+        recipientUserId: affiliate.userId,
+        type: 'COMMISSION_REVERSED',
+        category: 'AFFILIATE',
+        title: 'Commission Reversed',
+        message: `Commission of ₦${commission.commissionAmount.toLocaleString()} NGN was reversed. Reason: ${commission.reversalReason}`,
+        relatedEntityType: 'COMMISSION',
+        relatedEntityId: commission.commissionId,
+        actionUrl: '/affiliate/wallet',
+        priority: 'HIGH',
+        idempotencyKey: `comm_rev_${commission.commissionId}`,
+      }).catch(() => {});
     }
-
-    if (db) {
-      try {
-        await updateDoc(doc(db, 'affiliateCommissions', comm.commissionId), {
-          status: comm.status,
-          availableDate: comm.availableDate,
-          paidDate: comm.paidDate,
-          reversalReason: comm.reversalReason,
-          internalNotes: comm.internalNotes,
-        }).catch(() => null);
-      } catch {
-        // Preserved in memory cache
-      }
-    }
-
-    const aff = this.affiliates.get(comm.affiliateId);
-    if (aff) {
-      if (params.status === 'AVAILABLE') {
-        walletService.getOrCreateWallet(
-          aff.userId,
-          'AFFILIATE',
-          'AFFILIATE_EARNINGS',
-          aff.fullName || 'Nexovira Affiliate'
-        ).then((w) => {
-          walletService.releasePendingToAvailable({
-            walletId: w.walletId,
-            amount: comm.commissionAmount,
-            sourceType: 'COMMISSION',
-            sourceReferenceId: comm.commissionId,
-            description: `Affiliate commission matured to available: ${comm.orderReference || comm.commissionId}`,
-            actorId: 'SYSTEM',
-            idempotencyKey: `comm_release_${comm.commissionId}`,
-          });
-        }).catch(() => null);
-
-        notificationService.dispatch({
-          recipientUserId: aff.userId,
-          type: 'COMMISSION_AVAILABLE',
-          category: 'AFFILIATE',
-          title: 'Commission Now Available!',
-          message: `Your commission of ₦${comm.commissionAmount.toLocaleString()} NGN for ${comm.orderReference} is now verified and available for payout.`,
-          relatedEntityType: 'COMMISSION',
-          relatedEntityId: comm.commissionId,
-          actionUrl: '/affiliate/wallet',
-          priority: 'NORMAL',
-          idempotencyKey: `comm_avail_${comm.commissionId}`,
-        }).catch(() => {});
-      } else if (params.status === 'REVERSED') {
-        walletService.getOrCreateWallet(
-          aff.userId,
-          'AFFILIATE',
-          'AFFILIATE_EARNINGS',
-          aff.fullName || 'Nexovira Affiliate'
-        ).then((w) => {
-          walletService.postLedgerEntry({
-            walletId: w.walletId,
-            entryType: 'REVERSAL',
-            direction: 'DEBIT',
-            balanceCategory: 'PENDING',
-            amount: comm.commissionAmount,
-            sourceType: 'REFUND_ADJUSTMENT',
-            sourceReferenceId: comm.commissionId,
-            description: `Commission reversed: ${comm.reversalReason || 'Order refunded'}`,
-            actorId: 'SYSTEM',
-            idempotencyKey: `comm_reversal_${comm.commissionId}`,
-          });
-        }).catch(() => null);
-
-        notificationService.dispatch({
-          recipientUserId: aff.userId,
-          type: 'COMMISSION_REVERSED',
-          category: 'AFFILIATE',
-          title: 'Commission Reversed',
-          message: `Commission of ₦${comm.commissionAmount.toLocaleString()} NGN was reversed. Reason: ${comm.reversalReason}`,
-          relatedEntityType: 'COMMISSION',
-          relatedEntityId: comm.commissionId,
-          actionUrl: '/affiliate/wallet',
-          priority: 'HIGH',
-          idempotencyKey: `comm_rev_${comm.commissionId}`,
-        }).catch(() => {});
-      }
-    }
-
-    return comm;
+    return commission;
   }
+
 
   // ==========================================
   // Affiliate Wallet Engine (Authoritative Phase 15 Integration)
