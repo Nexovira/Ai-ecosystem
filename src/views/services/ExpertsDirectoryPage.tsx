@@ -4,9 +4,7 @@ import { useServices } from '../../context/ServicesContext';
 import { Button } from '../../components/common/Button';
 import {
   Search,
-  Filter,
   CheckCircle2,
-  Star,
   ArrowRight,
   ArrowLeft,
   Users,
@@ -66,7 +64,7 @@ export const ExpertsDirectoryPage: React.FC = () => {
     }
 
     if (sortBy === 'rating') {
-      list.sort((a, b) => (b.rating || 5) - (a.rating || 5));
+      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     } else if (sortBy === 'experience') {
       list.sort((a, b) => b.yearsOfExperience - a.yearsOfExperience);
     } else if (sortBy === 'name') {
@@ -195,7 +193,7 @@ export const ExpertsDirectoryPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between pt-2 border-t border-[#0682F4]/20 text-xs text-[#CCD2D9]">
             <div className="flex items-center gap-3">
               <span>
-                Showing <strong className="text-white">{filteredExperts.length}</strong> vetted expert
+                Showing <strong className="text-white">{filteredExperts.length}</strong> approved expert
                 {filteredExperts.length === 1 ? '' : 's'}
               </span>
 
@@ -292,9 +290,9 @@ export const ExpertsDirectoryPage: React.FC = () => {
                           {expert.professionalTitle}
                         </p>
                         <div className="flex items-center gap-2 mt-1 text-[11px] text-[#CCD2D9]">
-                          <span>{expert.location}</span>
-                          <span>•</span>
-                          <span>{expert.yearsOfExperience} yrs exp</span>
+                          {expert.location && <span>{expert.location}</span>}
+                          {expert.location && expert.yearsOfExperience > 0 && <span>•</span>}
+                          {expert.yearsOfExperience > 0 && <span>{expert.yearsOfExperience} yrs experience</span>}
                         </div>
                       </div>
                     </div>
@@ -337,13 +335,14 @@ export const ExpertsDirectoryPage: React.FC = () => {
 
                   {/* Footer Action Card */}
                   <div className="pt-4 border-t border-[#0682F4]/20 flex items-center justify-between">
-                    <div className="flex items-center gap-1 text-xs text-amber-400">
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span className="font-bold">{expert.rating || 5.0}</span>
-                      <span className="text-[#CCD2D9] text-[10px]">
-                        ({expert.completedProjectsCount || 20}+)
-                      </span>
-                    </div>
+                    {(expert.rating > 0 || expert.completedProjectsCount > 0) ? (
+                      <div className="text-[11px] text-[#CCD2D9]">
+                        {expert.rating > 0 ? `${expert.rating.toFixed(1)} rating` : 'Not yet rated'}
+                        {expert.completedProjectsCount > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ''}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[#CCD2D9]">New profile</span>
+                    )}
 
                     <div className="flex items-center gap-2">
                       <button
