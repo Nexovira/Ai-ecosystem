@@ -140,7 +140,7 @@ export const ManagementAffiliatePage: React.FC = () => {
     if (user && isStaffOrAdmin) {
       loadManagementData();
     }
-  }, [user, isStaffOrAdmin]);
+  }, [user, isStaffOrAdmin, canManageMarketing, canManageFinance]);
 
   useEffect(() => {
     if (profile?.role === 'FINANCE' && !['COMMISSIONS', 'PAYOUTS'].includes(activeTab)) {
