@@ -299,7 +299,7 @@ export const AffiliateDashboardPage: React.FC = () => {
           <div className="space-y-1">
             <div className="text-xs font-semibold text-[#CCD2D9] uppercase tracking-wider flex items-center gap-2">
               <Wallet className="w-4 h-4 text-[#08E6F9]" />
-              Available for Immediate Withdrawal
+              Available Balance
             </div>
             <div className="text-3xl font-extrabold text-white font-mono">
               {formatNaira(wallet?.availableBalance || 0)}
