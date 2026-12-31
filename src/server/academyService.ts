@@ -8,7 +8,7 @@ import {
   AcademyNotificationEvent,
   AcademyNotificationType,
 } from '../types/academy';
-import { INITIAL_COURSES, INITIAL_COURSE_CATEGORIES } from '../data/academyCatalog';
+import { INITIAL_COURSE_CATEGORIES } from '../data/academyCatalog';
 import { paymentGateway } from './payment/PaymentGateway';
 import { db } from "../lib/supabaseRecords";
 import { collection, getDocs, doc, setDoc, deleteDoc } from "../lib/supabaseRecords";
@@ -315,8 +315,8 @@ export class AcademyService {
       courseImage: data.courseImage || 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200&auto=format&fit=crop',
       category: data.category || 'web-development',
       categoryName: categoryObj?.name || 'General',
-      instructorName: data.instructorName || 'Nexovira Faculty',
-      instructorTitle: data.instructorTitle || 'Instructor',
+      instructorName: data.instructorName || 'To be announced',
+      instructorTitle: data.instructorTitle || '',
       instructorProfile: data.instructorProfile || '',
       instructorImage: data.instructorImage || '',
       duration: data.duration || 'To be announced',
@@ -328,7 +328,7 @@ export class AcademyService {
       whatsappGroupLink: data.whatsappGroupLink || '',
       status: data.status || 'DRAFT',
       isFeatured: !!data.isFeatured,
-      applicationsOpen: data.applicationsOpen !== undefined ? data.applicationsOpen : true,
+      applicationsOpen: data.applicationsOpen === true,
       syllabus: data.syllabus || [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
