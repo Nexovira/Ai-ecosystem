@@ -1935,7 +1935,7 @@ Respond with a strictly valid JSON object matching this schema:
       if (!userId) return res.status(401).json({ success: false, error: 'Authentication required.' });
       const result = await affiliateService.updateAffiliateProfile(userId, {
         phone: req.body.phone,
-        promotionChannels: req.body.promotionChannels,
+        platformLinks: req.body.platformLinks,
         audienceDescription: req.body.audienceDescription,
       });
       if (!result.success) return res.status(400).json(result);
