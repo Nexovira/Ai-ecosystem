@@ -1391,9 +1391,13 @@ class AffiliateService {
     if (requestedAmount !== undefined && (!Number.isFinite(requestedAmount) || requestedAmount <= 0)) {
       return { success: false, error: 'Enter a valid positive withdrawal amount.' };
     }
-    const amount = requestedAmount !== undefined
-      ? Math.min(Math.floor(requestedAmount), wallet.availableBalance)
-      : wallet.availableBalance;
+    if (requestedAmount !== undefined && Math.floor(requestedAmount) !== Math.floor(wallet.availableBalance)) {
+      return {
+        success: false,
+        error: 'Affiliate withdrawals currently process the full available balance per request. Use the Max Available amount.',
+      };
+    }
+    const amount = Math.floor(wallet.availableBalance);
 
     if (amount < wallet.minimumPayoutAmount) {
       return {
