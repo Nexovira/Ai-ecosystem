@@ -56,6 +56,7 @@ export interface AffiliateProfile {
   fullName: string;
   email: string;
   phone: string;
+  platformLinks?: string;
   status: AffiliateStatus;
   defaultCommissionRate?: number; // e.g. 10 for 10%
   promotionChannels: string[];
