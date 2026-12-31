@@ -162,6 +162,7 @@ export class ManagementService {
     const inProgressRequests = requests.filter((r) => r.status === 'IN_PROGRESS').length;
     const completedRequests = requests.filter((r) => r.status === 'COMPLETED').length;
     const affiliateApplications = affiliateService.getAllApplications('SUPER_ADMIN');
+    const affiliateProfiles = affiliateService.getAllAffiliates('SUPER_ADMIN');
     const payouts = affiliateService.getAllPayouts('SUPER_ADMIN');
     const commissions = affiliateService.getAllCommissions('SUPER_ADMIN');
     const pendingPayouts = payouts.filter((p) => ['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING'].includes(p.status)).length;
@@ -215,7 +216,7 @@ export class ManagementService {
       },
       affiliates: {
         totalApplications: affiliateApplications.length,
-        approvedAffiliates: affiliateApplications.filter((app) => app.status === 'APPROVED').length,
+        approvedAffiliates: affiliateProfiles.filter((affiliate) => affiliate.status === 'APPROVED').length,
         pendingApplications: affiliateApplications.filter((app) => app.status === 'PENDING_REVIEW').length,
         pendingCommissionsAmount: commissions.filter((commission) => commission.status === 'PENDING' || commission.status === 'APPROVED').reduce((sum, commission) => sum + (Number(commission.commissionAmount) || 0), 0),
         availableCommissionsAmount: commissions.filter((commission) => commission.status === 'AVAILABLE').reduce((sum, commission) => sum + (Number(commission.commissionAmount) || 0), 0),
