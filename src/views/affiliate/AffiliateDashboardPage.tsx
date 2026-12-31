@@ -153,7 +153,7 @@ export const AffiliateDashboardPage: React.FC = () => {
                 Welcome back, {profile?.fullName || user?.displayName || 'Partner'}
               </h1>
               <p className="mt-1 text-xs sm:text-sm text-[#CCD2D9]">
-                Your authoritative performance dashboard. Tracking and commissions are computed server-side in real-time.
+                Your affiliate performance overview. Referral activity and commissions are recorded by the backend after eligible events are verified.
               </p>
             </div>
 
@@ -353,7 +353,7 @@ export const AffiliateDashboardPage: React.FC = () => {
               <Package className="w-10 h-10 text-[#2B7EB5]/40 mx-auto mb-3" />
               <div className="text-sm font-bold text-white">No commissions yet</div>
               <p className="text-xs text-[#CCD2D9] mt-1 max-w-sm mx-auto">
-                Share your unique links from the Eligible Offers catalog. When a buyer completes checkout, your commission appears here instantly.
+                Share an active offer link. A commission is recorded after the related purchase is successfully verified.
               </p>
               <div className="mt-4">
                 <button
