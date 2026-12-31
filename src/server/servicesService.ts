@@ -27,7 +27,7 @@ import {
   NotificationEvent,
   NotificationEventType,
 } from '../types/services';
-import { INITIAL_SERVICE_CATEGORIES, INITIAL_EXPERTS } from '../data/servicesCatalog';
+import { INITIAL_SERVICE_CATEGORIES } from '../data/servicesCatalog';
 
 import { db } from "../lib/supabaseRecords";
 import { notificationService } from './notificationService';
@@ -510,64 +510,21 @@ class ServicesService {
   }
 
   async getAllExpertsForManagement(): Promise<ExpertProfile[]> {
-    try {
-      const snap = await getDocs(collection(db, 'experts'));
-      if (!snap.empty) {
-        const fromDb: ExpertProfile[] = [];
-        snap.forEach((d) => fromDb.push(d.data() as ExpertProfile));
-        this.expertsCache = fromDb;
+    // Management must see persisted expert profiles only. Applications are reviewed
+    // in their own queue and must not be converted into fictional expert profiles.
+    const snap = await getDocs(collection(db, 'experts'));
+    const experts: ExpertProfile[] = [];
+    snap.forEach((entry) => {
+      const data = entry.data() as ExpertProfile;
+      const expertId = data.expertId || entry.id;
+      if (!antiResurrectionService.isTombstoned('expert', expertId)) {
+        experts.push({ ...data, expertId });
       }
-    } catch {
-      // Use cache
-    }
-
-    // Also check for pending applications from expertApplications that may not yet be in experts
-    try {
-      const appSnap = await getDocs(collection(db, 'expertApplications'));
-      if (!appSnap.empty) {
-        appSnap.forEach((docSnap) => {
-          const app = docSnap.data() as ExpertApplication;
-          const exists = this.expertsCache.find((e) => e.userId === app.userId || e.expertId === `exp-${app.userId.slice(0, 10)}`);
-          if (!exists) {
-            const pendingExpert: ExpertProfile = {
-              expertId: `exp-${app.userId.slice(0, 10)}`,
-              userId: app.userId,
-              fullName: app.fullName,
-              professionalTitle: app.professionalTitle,
-              profileImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-              bio: app.bio,
-              skills: app.skills,
-              serviceCategories: app.serviceCategories,
-              yearsOfExperience: app.yearsOfExperience,
-              portfolioLinks: app.portfolioLinks,
-              location: app.location,
-              languages: app.languages,
-              availabilityStatus: 'AVAILABLE',
-              profileVisibility: 'HIDDEN',
-              verificationStatus: app.status === 'APPROVED' ? 'VERIFIED' : app.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
-              completedProjectsCount: 0,
-              rating: 5.0,
-              createdAt: app.submittedAt,
-              updatedAt: app.updatedAt,
-            };
-            this.expertsCache.push(pendingExpert);
-          }
-        });
-      }
-    } catch {
-      // Fallback
-    }
-
-    if (this.expertsCache.length === 0) {
-      INITIAL_EXPERTS.forEach((exp) => {
-        if (!antiResurrectionService.isTombstoned('expert', exp.expertId)) {
-          this.expertsCache.push(exp);
-        }
-      });
-    }
-
-    return [...this.expertsCache];
+    });
+    this.expertsCache = experts;
+    return [...experts];
   }
+
 
   async updateExpertProfileByExpert(
     userId: string,
