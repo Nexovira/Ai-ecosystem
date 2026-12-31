@@ -468,6 +468,7 @@ export const ManagementAffiliatePage: React.FC = () => {
         {/* Desk Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-2 border-b border-[#2B7EB5]/20 pb-2">
           <button
+            hidden={!canManageMarketing}
             onClick={() => setActiveTab('APPLICATIONS')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'APPLICATIONS' ? 'bg-[#0682F4] text-white' : 'text-[#CCD2D9] hover:text-white'
@@ -477,6 +478,7 @@ export const ManagementAffiliatePage: React.FC = () => {
             Applications ({applications.filter((a) => a.status === 'PENDING_REVIEW').length} Pending)
           </button>
           <button
+            hidden={!canManageMarketing}
             onClick={() => setActiveTab('AFFILIATES')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'AFFILIATES' ? 'bg-[#0682F4] text-white' : 'text-[#CCD2D9] hover:text-white'
@@ -486,6 +488,7 @@ export const ManagementAffiliatePage: React.FC = () => {
             Affiliate Registry ({affiliates.length})
           </button>
           <button
+            hidden={!canManageMarketing}
             onClick={() => setActiveTab('OFFERS')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'OFFERS' ? 'bg-[#0682F4] text-white' : 'text-[#CCD2D9] hover:text-white'
@@ -495,6 +498,7 @@ export const ManagementAffiliatePage: React.FC = () => {
             Eligible Offers ({offers.length})
           </button>
           <button
+            hidden={!canManageFinance}
             onClick={() => setActiveTab('COMMISSIONS')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'COMMISSIONS' ? 'bg-[#0682F4] text-white' : 'text-[#CCD2D9] hover:text-white'
@@ -504,6 +508,7 @@ export const ManagementAffiliatePage: React.FC = () => {
             Commissions ({commissions.length})
           </button>
           <button
+            hidden={!canManageFinance}
             onClick={() => setActiveTab('PAYOUTS')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'PAYOUTS' ? 'bg-[#0682F4] text-white' : 'text-[#CCD2D9] hover:text-white'
