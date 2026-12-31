@@ -339,7 +339,7 @@ export const ServicesLandingPage: React.FC = () => {
                 </div>
 
                 <div className="pt-4 border-t border-[#0682F4]/20 flex items-center justify-between">
-                  <div className="text-[11px] text-[#CCD2D9]">{expert.rating > 0 ? `${expert.rating.toFixed(1)} rating` : "No rating listed"}{expert.completedProjectsCount > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ""}</div>
+                  <div className="text-[11px] text-[#CCD2D9]">{(expert.rating ?? 0) > 0 ? `${(expert.rating ?? 0).toFixed(1)} rating` : "No rating listed"}{(expert.completedProjectsCount ?? 0) > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ""}</div>
 
                   <div className="flex items-center gap-2">
                     <button
