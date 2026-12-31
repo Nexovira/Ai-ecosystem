@@ -127,12 +127,12 @@ export const AffiliateProfilePage: React.FC = () => {
           <div>
             <div className="text-[11px] font-semibold text-[#CCD2D9] uppercase tracking-wider mb-1 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-[#08E6F9]" />
-              Standard Commission Rate
+              Commission Terms
             </div>
             <div className="text-xl font-bold text-white">
-              {profile?.defaultCommissionRate || 10}%
+              Varies by offer
             </div>
-            <p className="text-[10px] text-[#CCD2D9]/70 mt-1">Server-calculated per offer</p>
+            <p className="text-[10px] text-[#CCD2D9]/70 mt-1">The rate shown on each active offer applies.</p>
           </div>
         </div>
 
