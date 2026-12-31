@@ -710,7 +710,7 @@ class AffiliateService {
     if (totalCommission <= 0 || eligibleGross <= 0) return null;
     const effectiveCommissionRate = Math.round((totalCommission / eligibleGross) * 10000) / 100;
 
-    const commissionId = `comm-mkt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const commissionId = `comm-mkt-${String(params.orderId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120)}-${String(affiliate.affiliateId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)}`;
     const commission: CommissionRecord = {
       commissionId,
       affiliateId: affiliate.affiliateId,
@@ -830,7 +830,7 @@ class AffiliateService {
       : offer.commissionValue;
     if (!Number.isFinite(commissionAmount) || commissionAmount <= 0) return null;
 
-    const commissionId = `comm-aca-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const commissionId = `comm-aca-${String(params.applicationId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120)}-${String(affiliate.affiliateId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)}`;
     const commission: CommissionRecord = {
       commissionId,
       affiliateId: affiliate.affiliateId,
