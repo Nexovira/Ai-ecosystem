@@ -112,7 +112,7 @@ export const ExpertsDirectoryPage: React.FC = () => {
               Ecosystem Experts Directory
             </h1>
             <p className="mt-2 text-[#CCD2D9] max-w-2xl text-sm sm:text-base">
-              Browse approved contractors working under Nexovira. All engagements and communications are secured and managed through the Nexovira platform.
+              Browse expert profiles approved for public listing. Review each profile and confirm the project scope, availability and terms before starting an engagement.
             </p>
           </div>
 
@@ -370,7 +370,7 @@ export const ExpertsDirectoryPage: React.FC = () => {
         {/* Safety & Integrity Callout */}
         <div className="mt-16 bg-[#011B33] border border-[#0682F4]/25 rounded-2xl p-6 text-center text-xs text-[#CCD2D9]">
           <p className="max-w-2xl mx-auto">
-            All expert interactions, agreements, milestone disbursements, and deliverables are protected and administered under the Nexovira Platform Agreement. Independent or direct transactions outside the platform violate system integrity.
+            Profile approval confirms permission to appear in this directory; it does not guarantee a particular outcome, rating, project history or availability. Confirm engagement terms before making a commitment.
           </p>
         </div>
       </div>
