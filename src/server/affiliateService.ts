@@ -543,11 +543,15 @@ class AffiliateService {
       return { success: false, error: 'The selected offer is not currently active for affiliate referrals.' };
     }
 
-    let destinationPath = '/marketplace';
+    let destinationPath = '/';
     if (offer.offerType === 'MARKETPLACE_PRODUCT') {
       destinationPath = `/marketplace/product/${offer.targetSlug}`;
     } else if (offer.offerType === 'ACADEMY_COURSE') {
       destinationPath = `/academy/courses/${offer.targetSlug}`;
+    } else if (offer.offerType === 'DIGITAL_PRODUCT') {
+      destinationPath = `/digital-products/${offer.targetSlug}`;
+    } else if (offer.offerType === 'PLATFORM') {
+      destinationPath = offer.targetSlug.startsWith('/') ? offer.targetSlug : `/${offer.targetSlug}`;
     }
 
     const shareableUrl = `${originUrl}/r/${affiliate.affiliateCode}/${offer.targetSlug}?offer=${offer.offerId}`;
@@ -583,18 +587,20 @@ class AffiliateService {
     const referralId = `ref-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     let targetPath = '/marketplace';
 
-    // Determine target route
+    // Resolve only a currently active offer and route by its actual product type.
     if (params.destinationSlug) {
-      // Check if matches an active offer targetSlug
-      for (const off of this.offers.values()) {
-        if (off.targetSlug === params.destinationSlug) {
-          if (off.offerType === 'ACADEMY_COURSE') {
-            targetPath = `/academy/courses/${off.targetSlug}`;
-          } else {
-            targetPath = `/marketplace/product/${off.targetSlug}`;
-          }
-          break;
-        }
+      const requestedOffer = params.offerId ? this.getOfferById(params.offerId) : null;
+      const offer = requestedOffer && requestedOffer.targetSlug === params.destinationSlug
+        ? requestedOffer
+        : Array.from(this.offers.values()).find(
+            (candidate) => candidate.targetSlug === params.destinationSlug &&
+              candidate.status === 'ACTIVE' && candidate.commissionEnabled
+          );
+      if (offer && offer.status === 'ACTIVE' && offer.commissionEnabled) {
+        if (offer.offerType === 'ACADEMY_COURSE') targetPath = `/academy/courses/${offer.targetSlug}`;
+        else if (offer.offerType === 'DIGITAL_PRODUCT') targetPath = `/digital-products/${offer.targetSlug}`;
+        else if (offer.offerType === 'MARKETPLACE_PRODUCT') targetPath = `/marketplace/product/${offer.targetSlug}`;
+        else targetPath = offer.targetSlug.startsWith('/') ? offer.targetSlug : `/${offer.targetSlug}`;
       }
     }
 
