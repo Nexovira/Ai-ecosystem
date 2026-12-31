@@ -2076,8 +2076,8 @@ Respond with a strictly valid JSON object matching this schema:
   app.get('/api/affiliates/management/offers', async (req: Request, res: Response) => {
     try {
       const userRole = (req.headers['x-user-role'] as string) || '';
-      if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
-        return res.status(403).json({ success: false, error: 'Management role required.' });
+      if (!['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(userRole)) {
+        return res.status(403).json({ success: false, error: 'Marketing management role required.' });
       }
       await affiliateService.initialize();
       const offers = affiliateService.getOffers(false);
