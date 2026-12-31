@@ -143,11 +143,13 @@ export class ManagementService {
 
     const courses = courseSnap.docs.map((d) => ({ ...d.data(), courseId: d.data().courseId || d.id }));
     const academyApplications = academyAppSnap.docs.map((d) => d.data());
-    const experts = expertSnap.docs.map((d) => ({ ...d.data(), expertId: d.data().expertId || d.id }));\n    const sellers = sellerSnap.docs.map((d) => d.data());\n    const catalogProducts = products.filter((product) => product.productStatus !== 'ARCHIVED');
+    const experts = expertSnap.docs.map((d) => ({ ...d.data(), expertId: d.data().expertId || d.id }));
+    const sellers = sellerSnap.docs.map((d) => d.data());
+    const catalogProducts = products.filter((product) => product.productStatus !== 'ARCHIVED');
     const requests = requestSnap.docs.map((d) => d.data());
 
-    const activeProducts = products.filter((p) => p.productStatus === 'PUBLISHED' && p.isApproved).length;
-    const pendingProducts = products.filter((p) => p.productStatus === 'DRAFT' || !p.isApproved).length;
+    const activeProducts = catalogProducts.filter((p) => p.productStatus === 'PUBLISHED' && p.isApproved).length;
+    const pendingProducts = catalogProducts.filter((p) => p.productStatus === 'DRAFT' || !p.isApproved).length;
     const paidOrders = orders.filter((o) => o.paymentStatus === 'SUCCESS');
     const totalRevenue = paidOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
     const acceptedApplications = academyApplications.filter((a) => a.status === 'ACCEPTED').length;
@@ -175,7 +177,7 @@ export class ManagementService {
         newToday, newThisWeek, newThisMonth,
       },
       marketplace: {
-        totalProducts: products.length,
+        totalProducts: catalogProducts.length,
         activeProducts,
         pendingProducts,
         totalSellers: 0,
