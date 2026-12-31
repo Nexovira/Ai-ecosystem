@@ -38,7 +38,7 @@ export const ServicesLandingPage: React.FC = () => {
     {
       step: '03',
       title: 'Expert Matching',
-      desc: 'We match and assign the optimal verified ecosystem specialist for your stack.',
+      desc: 'We review your request and identify relevant specialists where available.',
       badge: 'ASSIGNMENT',
     },
     {
@@ -50,7 +50,7 @@ export const ServicesLandingPage: React.FC = () => {
     {
       step: '05',
       title: 'Final Completion',
-      desc: 'Production deployment, rigorous code sign-off, and verified asset handover.',
+      desc: 'Project close-out and handover based on the agreed project scope.',
       badge: 'COMPLETION',
     },
   ];
@@ -59,17 +59,17 @@ export const ServicesLandingPage: React.FC = () => {
     {
       icon: Shield,
       title: 'Verified Technical Vetting',
-      desc: 'Only the top 3% of software engineers, cloud architects, and digital professionals are accepted into Nexovira.',
+      desc: 'Expert profiles are reviewed before they are made publicly visible in the directory.',
     },
     {
       icon: Lock,
-      title: 'Platform-Guaranteed Security',
-      desc: 'Zero risky external arrangements. All project milestones, contracts, and IP protections remain guaranteed by Nexovira.',
+      title: 'Project Coordination',
+      desc: 'Use the platform to submit requests and follow project updates. Agree on scope, payment and intellectual-property terms before work begins.',
     },
     {
       icon: Clock,
       title: 'Fast-Track Assignment',
-      desc: 'Avoid weeks of generic job board interviewing. Get matched with pre-vetted specialists ready to execute immediately.',
+      desc: 'Find specialists by their published skills, profile details and stated availability.',
     },
     {
       icon: Layers,
@@ -134,11 +134,11 @@ export const ServicesLandingPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#08E6F9]" />
-                <span>Managed Escrow Protection</span>
+                <span>Project Request Tracking</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#08E6F9]" />
-                <span>Zero Bypass Integrity</span>
+                <span>Reviewed Public Profiles</span>
               </div>
             </div>
           </div>
@@ -156,7 +156,7 @@ export const ServicesLandingPage: React.FC = () => {
               How Managed Engagements Work
             </p>
             <p className="mt-4 text-[#CCD2D9]">
-              Unlike uncurated freelance directories, Nexovira guarantees accountability, milestone tracking, and quality standards at every phase.
+              Nexovira provides a structured place to submit project requests, review expert profiles and follow project updates.
             </p>
           </div>
 
@@ -201,7 +201,7 @@ export const ServicesLandingPage: React.FC = () => {
                 Comprehensive Technology Capabilities
               </h2>
               <p className="mt-3 text-[#CCD2D9] max-w-2xl">
-                Explore dedicated practice areas driven by verified specialists working under the Nexovira ecosystem.
+                Explore the service categories currently offered through Nexovira.
               </p>
             </div>
             <Button
@@ -273,7 +273,7 @@ export const ServicesLandingPage: React.FC = () => {
                 Featured Ecosystem Experts
               </h2>
               <p className="mt-3 text-[#CCD2D9] max-w-2xl">
-                Professionals and contractors verified by Nexovira management. All engagements are routed and guaranteed through Nexovira.
+                Profiles shown here have passed the platform's public-listing review. Confirm each specialist's scope and engagement terms before proceeding.
               </p>
             </div>
             <Button
@@ -317,7 +317,7 @@ export const ServicesLandingPage: React.FC = () => {
                       <div className="flex items-center gap-2 mt-1 text-[11px] text-[#CCD2D9]">
                         <span>{expert.location}</span>
                         <span>•</span>
-                        <span>{expert.yearsOfExperience} yrs exp</span>
+                        <span>{expert.yearsOfExperience > 0 ? `${expert.yearsOfExperience} yrs experience` : 'Experience not provided'}</span>
                       </div>
                     </div>
                   </div>
@@ -341,9 +341,9 @@ export const ServicesLandingPage: React.FC = () => {
                 <div className="pt-4 border-t border-[#0682F4]/20 flex items-center justify-between">
                   <div className="flex items-center gap-1 text-xs text-amber-400">
                     <Star className="w-3.5 h-3.5 fill-current" />
-                    <span className="font-bold">{expert.rating || 5.0}</span>
+                    <span className="font-bold">{expert.rating > 0 ? expert.rating.toFixed(1) : 'Not yet rated'}</span>
                     <span className="text-[#CCD2D9] text-[10px]">
-                      ({expert.completedProjectsCount || 20}+ projects)
+                      ({expert.completedProjectsCount || 0} completed projects)
                     </span>
                   </div>
 
@@ -414,7 +414,7 @@ export const ServicesLandingPage: React.FC = () => {
                 Ready to execute your next milestone?
               </h2>
               <p className="text-sm sm:text-base text-[#CCD2D9] leading-relaxed">
-                Connect your business with verified professionals working under the Nexovira ecosystem. Tell us your requirements today.
+                Share your project requirements and review available specialist profiles.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
                 <Button
