@@ -163,8 +163,13 @@ class AffiliateService {
       try {
         await setDoc(doc(db, 'affiliateApplications', applicationId), sanitizeSupabaseData(application));
       } catch (err) {
-        console.warn('Supabase setDoc affiliateApplications notice:', err);
+        this.applications.delete(applicationId);
+        console.error('Affiliate application persistence failed:', err);
+        return { success: false, error: 'Your application could not be saved. Please try again.' };
       }
+    } else {
+      this.applications.delete(applicationId);
+      return { success: false, error: 'Affiliate application storage is unavailable.' };
     }
 
     // Dispatch authoritative notifications
@@ -291,8 +296,11 @@ class AffiliateService {
             );
           }
         } catch (err) {
-          console.warn('Supabase affiliateProfiles write notice:', err);
+          console.error('Approved affiliate profile persistence failed:', err);
+          throw new Error('The affiliate profile could not be saved. The application review was not completed.');
         }
+      } else {
+        throw new Error('Affiliate profile storage is unavailable.');
       }
     }
 
@@ -309,8 +317,11 @@ class AffiliateService {
           })
         );
       } catch (err) {
-        console.warn('Supabase affiliateApplications update notice:', err);
+        console.error('Affiliate application review persistence failed:', err);
+        throw new Error('The application review could not be saved. Please retry.');
       }
+    } else {
+      throw new Error('Affiliate application storage is unavailable.');
     }
 
     if (params.status === 'APPROVED') {
