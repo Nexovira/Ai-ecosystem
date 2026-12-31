@@ -30,13 +30,13 @@ export const TechServicesSection: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12 sm:mb-16">
           <div className="space-y-2">
             <span className="text-xs sm:text-sm font-semibold tracking-wider text-[#0169FA] uppercase">
-              Vetted Professional Talent
+              Expert Profiles
             </span>
             <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-[#14283F] tracking-tight">
               Tech &amp; Digital Services
             </h2>
             <p className="text-sm sm:text-base text-[#6B7280] max-w-xl">
-              From web platforms to cloud infrastructure, hire proven engineers and creative designers with milestone-governed escrow.
+              Explore specialists across web development, design, cloud services and other digital disciplines.
             </p>
           </div>
 
