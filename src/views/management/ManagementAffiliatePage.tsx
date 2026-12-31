@@ -60,8 +60,9 @@ export const ManagementAffiliatePage: React.FC = () => {
   const { navigate } = useRouter();
   const { user, profile } = useAuth();
 
-  const isStaffOrAdmin =
-    profile?.role && ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(profile.role);
+  const canManageMarketing = Boolean(profile?.role && ['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(profile.role));
+  const canManageFinance = Boolean(profile?.role && ['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(profile.role));
+  const isStaffOrAdmin = canManageMarketing || canManageFinance;
 
   const [activeTab, setActiveTab] = useState<
     'APPLICATIONS' | 'AFFILIATES' | 'OFFERS' | 'COMMISSIONS' | 'PAYOUTS'
@@ -141,69 +142,53 @@ export const ManagementAffiliatePage: React.FC = () => {
     }
   }, [user, isStaffOrAdmin]);
 
+  useEffect(() => {
+    if (profile?.role === 'FINANCE' && !['COMMISSIONS', 'PAYOUTS'].includes(activeTab)) {
+      setActiveTab('COMMISSIONS');
+    } else if (profile?.role === 'MODERATOR' && ['COMMISSIONS', 'PAYOUTS'].includes(activeTab)) {
+      setActiveTab('APPLICATIONS');
+    }
+  }, [profile?.role]);
+
   const loadManagementData = async () => {
     if (!user || !profile?.role) return;
     try {
       setIsLoading(true);
       setActionError(null);
-
       const headers = {
         'x-user-id': user.uid,
         'x-user-role': profile.role,
         'x-user-email': user.email || '',
       };
 
-      try {
-        const [appsRes, affsRes, offersRes, commsRes, paysRes] = await Promise.all([
+      if (canManageMarketing) {
+        const [appsRes, affsRes, offersRes] = await Promise.all([
           fetch('/api/affiliates/management/applications', { headers }).then(safeParseApiResponse),
           fetch('/api/affiliates/management/affiliates', { headers }).then(safeParseApiResponse),
           fetch('/api/affiliates/management/offers', { headers }).then(safeParseApiResponse),
+        ]);
+        if (!appsRes.ok || !affsRes.ok || !offersRes.ok) {
+          throw new Error(appsRes.error || affsRes.error || offersRes.error || 'Could not load affiliate marketing records.');
+        }
+        setApplications(appsRes.data?.applications || []);
+        setAffiliates(affsRes.data?.affiliates || []);
+        setOffers(offersRes.data?.offers || []);
+      }
+
+      if (canManageFinance) {
+        const [commsRes, paysRes] = await Promise.all([
           fetch('/api/affiliates/management/commissions', { headers }).then(safeParseApiResponse),
           fetch('/api/affiliates/management/payouts', { headers }).then(safeParseApiResponse),
         ]);
-
-        if (appsRes.ok && appsRes.data?.applications) setApplications(appsRes.data.applications);
-        if (affsRes.ok && affsRes.data?.affiliates) setAffiliates(affsRes.data.affiliates);
-        if (offersRes.ok && offersRes.data?.offers) setOffers(offersRes.data.offers);
-        if (commsRes.ok && commsRes.data?.commissions) setCommissions(commsRes.data.commissions);
-        if (paysRes.ok && paysRes.data?.payouts) setPayouts(paysRes.data.payouts);
-      } catch (networkErr) {
-        console.warn('API fetch error, falling back to Supabase directly:', networkErr);
-      }
-
-      // Direct Supabase authoritative check/fallback if needed
-      if (db) {
-        try {
-          const [appsSnap, affsSnap, offersSnap, commsSnap, paysSnap] = await Promise.all([
-            getDocs(collection(db, 'affiliateApplications')),
-            getDocs(collection(db, 'affiliateProfiles')),
-            getDocs(collection(db, 'eligibleOffers')),
-            getDocs(collection(db, 'affiliateCommissions')),
-            getDocs(collection(db, 'affiliatePayouts')),
-          ]);
-
-          if (!appsSnap.empty) {
-            setApplications(appsSnap.docs.map((d) => d.data() as AffiliateApplication));
-          }
-          if (!affsSnap.empty) {
-            setAffiliates(affsSnap.docs.map((d) => d.data() as AffiliateProfile));
-          }
-          if (!offersSnap.empty) {
-            setOffers(offersSnap.docs.map((d) => d.data() as EligibleOffer));
-          }
-          if (!commsSnap.empty) {
-            setCommissions(commsSnap.docs.map((d) => d.data() as CommissionRecord));
-          }
-          if (!paysSnap.empty) {
-            setPayouts(paysSnap.docs.map((d) => d.data() as PayoutRequest));
-          }
-        } catch (fsErr) {
-          console.warn('Direct Supabase fetch note:', fsErr);
+        if (!commsRes.ok || !paysRes.ok) {
+          throw new Error(commsRes.error || paysRes.error || 'Could not load affiliate finance records.');
         }
+        setCommissions(commsRes.data?.commissions || []);
+        setPayouts(paysRes.data?.payouts || []);
       }
     } catch (err) {
-      console.warn('Management data loading warning:', err);
-      setActionError('Failed to fetch some management collections.');
+      console.error('Affiliate management data loading failed:', err);
+      setActionError(err instanceof Error ? err.message : 'Failed to load affiliate management records.');
     } finally {
       setIsLoading(false);
     }
