@@ -355,7 +355,7 @@ export const ManagementAffiliatePage: React.FC = () => {
           <Lock className="w-12 h-12 text-[#08E6F9] mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Management Access Restricted</h2>
           <p className="text-xs text-[#CCD2D9] mb-6">
-            Authorized staff, administrator, or super administrator role required to access affiliate governance.
+            An authorized marketing, finance, administrator, or super administrator role is required to access affiliate governance.
           </p>
           <button
             onClick={() => navigate('/affiliate')}
