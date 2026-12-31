@@ -1160,85 +1160,56 @@ class AffiliateService {
       !paystackSecret.includes('sandbox') &&
       !paystackSecret.includes('placeholder')
     );
-
-    if (isSecretLive) {
-      try {
-        const res = await fetch(`https://api.paystack.co/bank?country=${encodeURIComponent(country)}&perPage=100`, {
-          headers: {
-            Authorization: `Bearer ${paystackSecret}`,
-          },
-        });
-        const data = await res.json();
-        if (data.status && Array.isArray(data.data)) {
-          const seenCodes = new Set<string>();
-          const banks: PaystackBank[] = [];
-          for (const b of data.data) {
-            const code = String(b.code || '').trim();
-            if (b.active !== false && code && !seenCodes.has(code)) {
-              seenCodes.add(code);
-              banks.push({
-                name: b.name,
-                code,
-                slug: b.slug,
-                country: b.country || 'Nigeria',
-                currency: b.currency || 'NGN',
-                active: true,
-              });
-            }
-          }
-          banks.sort((a: PaystackBank, b: PaystackBank) => a.name.localeCompare(b.name));
-          return { success: true, banks, isLive: true };
-        }
-      } catch (err) {
-        console.warn('Paystack bank list fetch error, falling back to official directory:', err);
-      }
+    if (!isSecretLive) {
+      return {
+        success: false,
+        banks: [],
+        isLive: false,
+        message: 'Live Paystack credentials are not configured. Bank selection is temporarily unavailable.',
+      };
     }
 
-    // Official Paystack Nigerian Banks Directory (sorted alphabetically)
-    const officialBanks: PaystackBank[] = [
-      { name: 'Access Bank', code: '044', slug: 'access-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Access Bank (Diamond)', code: '063', slug: 'access-bank-diamond', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'ALAT by Wema', code: '035A', slug: 'alat-by-wema', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Citibank Nigeria', code: '023', slug: 'citibank-nigeria', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Ecobank Nigeria', code: '050', slug: 'ecobank-nigeria', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'FairMoney Microfinance Bank', code: '090551', slug: 'fairmoney-mfb', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Fidelity Bank', code: '070', slug: 'fidelity-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'First Bank of Nigeria', code: '011', slug: 'first-bank-of-nigeria', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'First City Monument Bank (FCMB)', code: '214', slug: 'first-city-monument-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Guaranty Trust Bank (GTBank)', code: '058', slug: 'guaranty-trust-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Heritage Bank', code: '030', slug: 'heritage-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Jaiz Bank', code: '301', slug: 'jaiz-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Keystone Bank', code: '082', slug: 'keystone-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Kuda Microfinance Bank', code: '090267', slug: 'kuda-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Moniepoint Microfinance Bank', code: '090405', slug: 'moniepoint-mfb', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'OPay Digital Services (Paycom)', code: '100004', slug: 'opay-digital-services', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'PalmPay', code: '090549', slug: 'palmpay', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Parallex Bank', code: '526', slug: 'parallex-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Polaris Bank', code: '076', slug: 'polaris-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Premium Trust Bank', code: '105', slug: 'premium-trust-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Providus Bank', code: '101', slug: 'providus-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Rubies MFB', code: '090175', slug: 'rubies-mfb', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Stanbic IBTC Bank', code: '221', slug: 'stanbic-ibtc-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Standard Chartered Bank', code: '068', slug: 'standard-chartered-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Sterling Bank', code: '232', slug: 'sterling-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Suntrust Bank', code: '100', slug: 'suntrust-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Taj Bank', code: '302', slug: 'taj-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Union Bank of Nigeria', code: '032', slug: 'union-bank-of-nigeria', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'United Bank for Africa (UBA)', code: '033', slug: 'united-bank-for-africa', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Unity Bank', code: '215', slug: 'unity-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'VFD Microfinance Bank', code: '090110', slug: 'vfd-mfb', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Wema Bank', code: '035', slug: 'wema-bank', country: 'Nigeria', currency: 'NGN', active: true },
-      { name: 'Zenith Bank', code: '057', slug: 'zenith-bank', country: 'Nigeria', currency: 'NGN', active: true },
-    ];
-
-    return {
-      success: true,
-      banks: officialBanks,
-      isLive: isSecretLive,
-      message: isSecretLive
-        ? undefined
-        : 'Live PAYSTACK_SECRET_KEY not detected in environment. Using official Paystack Nigerian bank directory.',
-    };
+    try {
+      const res = await fetch(
+        `https://api.paystack.co/bank?country=${encodeURIComponent(country)}&perPage=100`,
+        { headers: { Authorization: `Bearer ${paystackSecret}` } }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.status || !Array.isArray(data.data)) {
+        return {
+          success: false,
+          banks: [],
+          isLive: false,
+          message: data.message || 'Paystack bank directory is temporarily unavailable.',
+        };
+      }
+      const seenCodes = new Set<string>();
+      const banks: PaystackBank[] = [];
+      for (const bank of data.data) {
+        const code = String(bank.code || '').trim();
+        if (bank.active !== false && code && !seenCodes.has(code)) {
+          seenCodes.add(code);
+          banks.push({
+            name: bank.name,
+            code,
+            slug: bank.slug,
+            country: bank.country || 'Nigeria',
+            currency: bank.currency || 'NGN',
+            active: true,
+          });
+        }
+      }
+      banks.sort((a, b) => a.name.localeCompare(b.name));
+      return { success: true, banks, isLive: true };
+    } catch (error) {
+      console.error('Paystack bank directory request failed:', error);
+      return {
+        success: false,
+        banks: [],
+        isLive: false,
+        message: 'Paystack bank directory is temporarily unavailable. Please try again.',
+      };
+    }
   }
 
   /**
