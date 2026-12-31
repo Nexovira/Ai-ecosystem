@@ -335,10 +335,10 @@ export const ExpertsDirectoryPage: React.FC = () => {
 
                   {/* Footer Action Card */}
                   <div className="pt-4 border-t border-[#0682F4]/20 flex items-center justify-between">
-                    {(expert.rating > 0 || expert.completedProjectsCount > 0) ? (
+                    {((expert.rating ?? 0) > 0 || (expert.completedProjectsCount ?? 0) > 0) ? (
                       <div className="text-[11px] text-[#CCD2D9]">
-                        {expert.rating > 0 ? `${expert.rating.toFixed(1)} rating` : 'Not yet rated'}
-                        {expert.completedProjectsCount > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ''}
+                        {(expert.rating ?? 0) > 0 ? `${(expert.rating ?? 0).toFixed(1)} rating` : 'Not yet rated'}
+                        {(expert.completedProjectsCount ?? 0) > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ''}
                       </div>
                     ) : (
                       <span className="text-[11px] text-[#CCD2D9]">New profile</span>
