@@ -7,6 +7,7 @@ import { ReviewsSection } from '../../components/reviews/ReviewsSection';
 import {
   Clock,
   CheckCircle2,
+  Award,
   AlertCircle,
   ArrowRight,
   ShieldCheck,
