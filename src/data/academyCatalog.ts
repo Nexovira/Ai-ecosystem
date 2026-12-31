@@ -124,40 +124,4 @@ export const INITIAL_COURSE_CATEGORIES: CourseCategory[] = [
   },
 ];
 
-export const INITIAL_COURSES: Course[] = [
-  {
-    courseId: 'crs-ui-ux-design-systems',
-    title: 'Enterprise UI/UX Design & Multi-Platform Systems',
-    slug: 'ui-ux-design-systems',
-    shortDescription: 'From user psychology and wireframes to component libraries, micro-interactions, and design tokens.',
-    fullDescription: 'Delve into the discipline of commercial product design. Learn how to transform complex business requirements into seamless, delightful user experiences. Master Figma tokenization, interactive micro-animations, user testing methodologies, and cross-functional developer handoff standards for SaaS and mobile platforms.',
-    courseImage: '',
-    category: 'ui-ux-design',
-    categoryName: 'UI/UX Design',
-    instructorName: 'Musa Uways',
-    instructorTitle: 'Course Instructor',
-    instructorProfile: 'Senior UI/UX Specialist and Web Developer with deep expertise in design systems, accessible interface architecture, and multi-platform digital products.',
-    instructorImage: '',
-    duration: '8 Weeks',
-    level: 'All Levels',
-    requirements: [
-      'Laptop capable of running Figma in browser or desktop app',
-      'Curiosity for visual hierarchy, human psychology, and ergonomics',
-      'No prior graphic design background required',
-    ],
-    learningOutcomes: [
-      'Formulate comprehensive user research plans and usability test scripts',
-      'Create high-fidelity interactive prototypes in Figma with auto-layout and components',
-      'Build scalable multi-brand design systems utilizing design tokens and variables',
-      'Prepare production-ready asset specifications and documentation for engineering teams',
-    ],
-    scholarshipFee: 4500,
-    currency: 'NGN',
-    whatsappGroupLink: 'https://chat.whatsapp.com/NexoviraUIUXCohort2026',
-    status: 'PUBLISHED',
-    isFeatured: true,
-    applicationsOpen: true,
-    createdAt: '2026-01-12T00:00:00.000Z',
-    updatedAt: '2026-01-12T00:00:00.000Z',
-  },
-];
+export const INITIAL_COURSES: Course[] = []; // Public courses must be created and published through Academy management.
