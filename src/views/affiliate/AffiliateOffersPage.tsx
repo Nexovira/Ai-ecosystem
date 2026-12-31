@@ -127,7 +127,7 @@ export const AffiliateOffersPage: React.FC = () => {
     if (!urlToShare) return;
     const res = await shareLinkNatively({
       title: `${title} — Nexovira`,
-      text: `Check out ${title} on Nexovira with guaranteed authenticity and verified delivery.`,
+      text: `Explore ${title} on Nexovira. See the current offer details and terms.`,
       url: urlToShare,
     });
     if (!res.supported) {
@@ -160,7 +160,7 @@ export const AffiliateOffersPage: React.FC = () => {
               Eligible Affiliate Offers
             </h1>
             <p className="mt-2 text-sm text-[#CCD2D9] max-w-2xl">
-              Browse approved Nexovira hardware and engineering academy cohorts with configured commission rates.
+              Browse currently active Nexovira products and Academy offers with their configured commission rates.
               Generate unique, server-tracked referral links to share on any external website, blog, or social channel.
             </p>
           </div>
@@ -490,7 +490,7 @@ export const AffiliateOffersPage: React.FC = () => {
                     </button>
                   </div>
                   <p className="text-[11px] text-[#CCD2D9]/70 leading-relaxed">
-                    Attribution is automatically preserved when buyers visit via this link. Safe to share on any external website, blog, or social network.
+                    A referral cookie is set when a visitor opens a valid link. Share the link on websites, blogs, or social networks.
                   </p>
                 </div>
               )}
