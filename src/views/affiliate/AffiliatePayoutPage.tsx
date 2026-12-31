@@ -656,7 +656,7 @@ export const AffiliatePayoutPage: React.FC = () => {
                 </div>
                 <h3 className="text-lg font-bold text-white">Withdrawal Request Submitted!</h3>
                 <p className="text-xs text-[#CCD2D9] max-w-md mx-auto">
-                  Your payout request of {formatNaira(requestedAmount)} has been recorded and queued. Funds will disburse to your verified account via Paystack.
+                  Your payout request of {formatNaira(requestedAmount)} has been recorded for management review. Nexovira will process the bank transfer and update its reference and status here.
                 </p>
                 <div className="pt-2">
                   <button
