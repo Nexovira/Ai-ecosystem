@@ -88,7 +88,7 @@ export const TechServicesPreview: React.FC = () => {
 
             <div className="pt-4 border-t border-[#0682F4]/20">
               <span className="text-xs text-[#08E6F9] font-mono block">
-                Guaranteed milestones, verified contractors, and platform escrow protection.
+                Project requests, expert profiles and project updates in one place.
               </span>
             </div>
           </div>
