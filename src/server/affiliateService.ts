@@ -1560,13 +1560,13 @@ class AffiliateService {
     if (!['ADMIN', 'SUPER_ADMIN', 'FINANCE'].includes(params.userRole)) {
       throw new Error('Forbidden: Management role required.');
     }
-    if (!['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'].includes(params.status)) {
+    if (!['REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED'].includes(params.status)) {
       throw new Error('Invalid payout status.');
     }
 
     const payout = this.payouts.get(params.payoutId);
     if (!payout) throw new Error('Payout request not found.');
-    if (['COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'].includes(payout.status)) {
+    if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(payout.status)) {
       if (payout.status === params.status) return payout;
       throw new Error('A finalized payout cannot be changed to another status.');
     }
@@ -1650,7 +1650,7 @@ class AffiliateService {
         priority: 'HIGH',
         idempotencyKey: `payout_done_${payout.payoutId}`,
       }).catch(() => {});
-    } else if (params.status === 'FAILED' || params.status === 'REJECTED' || params.status === 'CANCELLED') {
+    } else if (params.status === 'FAILED' || params.status === 'CANCELLED') {
       notificationService.dispatch({
         recipientUserId: affiliate.userId,
         type: 'PAYOUT_FAILED',
