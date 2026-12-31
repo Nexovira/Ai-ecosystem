@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
-import { db } from '../../lib/supabaseRecords';
-import { collection, getDocs, doc, setDoc, updateDoc, getDoc } from "../../lib/supabaseRecords";
 import {
   ShieldCheck,
   Users,
