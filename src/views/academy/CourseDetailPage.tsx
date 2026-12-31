@@ -6,9 +6,7 @@ import { Course } from '../../types/academy';
 import { ReviewsSection } from '../../components/reviews/ReviewsSection';
 import {
   Clock,
-  Award,
   CheckCircle2,
-  Calendar,
   AlertCircle,
   ArrowRight,
   ShieldCheck,
@@ -264,7 +262,7 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({ slug }) => {
                 {course.instructorName.charAt(0)}
               </div>
               <div>
-                <div className="text-xs text-[#CCD2D9] uppercase tracking-wider">Lead Instructor &amp; Mentor</div>
+                <div className="text-xs text-[#CCD2D9] uppercase tracking-wider">Instructor</div>
                 <div className="text-base font-bold text-white">{course.instructorName}</div>
                 {course.instructorTitle && (
                   <div className="text-xs text-[#06C3F8]">{course.instructorTitle}</div>
@@ -294,17 +292,14 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({ slug }) => {
               {/* Price & Coverage */}
               <div>
                 <div className="flex items-baseline justify-between mb-1">
-                  <span className="text-xs uppercase tracking-wider text-[#CCD2D9]">Scholarship Application</span>
-                  <span className="px-2 py-0.5 rounded bg-[#08E6F9]/10 text-[#08E6F9] text-xs font-bold">
-                    100% Tuition Covered
-                  </span>
+                  <span className="text-xs uppercase tracking-wider text-[#CCD2D9]">Application Fee</span>
                 </div>
                 <div className="text-3xl font-extrabold text-white">
                   ₦{course.scholarshipFee.toLocaleString()}{' '}
                   <span className="text-xs font-normal text-[#CCD2D9]">NGN Fee</span>
                 </div>
                 <p className="text-xs text-[#CCD2D9] mt-1.5 leading-relaxed">
-                  One-time application &amp; identity verification fee. Admitted scholars pay ₦0 tuition.
+                  Fee to submit a scholarship application. Review the course information and application terms before proceeding.
                 </p>
               </div>
 
@@ -334,7 +329,7 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({ slug }) => {
                     <span>Applications Closed</span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Cohort admissions are currently at capacity. Check back soon for the next batch.
+                    Applications are currently closed for this course. Please check back for updates.
                   </p>
                 </div>
               )}
@@ -347,11 +342,11 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({ slug }) => {
                 </div>
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-[#08E6F9] shrink-0" />
-                  <span>Verified Nexovira Academy Certificate</span>
+                  <span>Payment processed through Paystack</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#08E6F9] shrink-0" />
-                  <span>Permanent form unlock upon verification</span>
+                  <span>Registration access follows successful payment verification</span>
                 </div>
               </div>
             </div>
@@ -432,38 +427,10 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({ slug }) => {
             <div className="p-6 rounded-2xl bg-[#01213D] border border-[#0682F4]/25">
               <h3 className="text-lg font-bold text-white mb-4">Instructor Profile</h3>
               <p className="text-xs text-[#CCD2D9] leading-relaxed">
-                {course.instructorProfile ||
-                  `${course.instructorName} is a vetted member of the Nexovira Faculty with extensive industry track record.`}
+                {course.instructorProfile || "Instructor information has not been provided for this course yet."}
               </p>
             </div>
 
-            {/* Admission Schedule */}
-            <div className="p-6 rounded-2xl bg-[#01213D] border border-[#0682F4]/25">
-              <h3 className="text-lg font-bold text-white mb-4">Cohort Schedule</h3>
-              <div className="space-y-3 text-xs text-[#CCD2D9]">
-                <div className="flex items-center justify-between pb-2 border-b border-[#0682F4]/20">
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#08E6F9]" />
-                    Application Deadline:
-                  </span>
-                  <span className="font-semibold text-white">Open Batch</span>
-                </div>
-                <div className="flex items-center justify-between pb-2 border-b border-[#0682F4]/20">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#08E6F9]" />
-                    Live Sessions:
-                  </span>
-                  <span className="font-semibold text-white">Evenings &amp; Weekends</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <Award className="w-3.5 h-3.5 text-[#08E6F9]" />
-                    Capstone Presentation:
-                  </span>
-                  <span className="font-semibold text-white">Final Week</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
