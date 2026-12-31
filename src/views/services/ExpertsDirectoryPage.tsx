@@ -242,9 +242,9 @@ export const ExpertsDirectoryPage: React.FC = () => {
         {filteredExperts.length === 0 ? (
           <div className="bg-[#011B33] border border-[#0682F4]/20 rounded-2xl p-12 text-center space-y-4 my-8">
             <Users className="w-12 h-12 text-[#08E6F9] mx-auto opacity-70" />
-            <h3 className="text-lg font-bold text-white">No experts match your current filters</h3>
+            <h3 className="text-lg font-bold text-white">{experts.length === 0 && !isFiltered ? 'No approved expert profiles yet' : 'No experts match your current filters'}</h3>
             <p className="text-xs text-[#CCD2D9] max-w-md mx-auto">
-              Try adjusting your search keywords or clearing active filters to see all available specialists.
+              {experts.length === 0 && !isFiltered ? 'New expert profiles will appear here after management review and approval.' : 'Try adjusting your search keywords or clearing active filters to see available specialists.'}
             </p>
             <Button variant="outline" onClick={clearFilters}>
               <span>Clear All Filters</span>
