@@ -718,31 +718,20 @@ export const AffiliatePayoutPage: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Amount input */}
+                {/* Full-balance withdrawal */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-semibold text-[#CCD2D9] uppercase tracking-wider">
-                      Withdrawal Amount (NGN) *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setRequestedAmount(wallet?.availableBalance || 0)}
-                      className="text-xs text-[#08E6F9] hover:underline cursor-pointer"
-                    >
-                      Max Available ({formatNaira(wallet?.availableBalance || 0)})
-                    </button>
-                  </div>
-
+                  <label className="block text-xs font-semibold text-[#CCD2D9] uppercase tracking-wider mb-2">
+                    Full Available Balance (NGN)
+                  </label>
                   <input
                     type="number"
-                    min={5000}
-                    max={wallet?.availableBalance || 0}
                     value={requestedAmount}
-                    onChange={(e) => setRequestedAmount(Number(e.target.value))}
-                    className="w-full px-4 py-3 rounded-xl bg-[#000000] border border-[#2B7EB5]/30 focus:border-[#0682F4] focus:outline-none text-white font-mono text-base"
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-4 py-3 rounded-xl bg-[#000000]/60 border border-[#2B7EB5]/30 text-white font-mono text-base cursor-not-allowed"
                   />
                   <p className="text-[11px] text-[#CCD2D9]/70 mt-1.5">
-                    Minimum withdrawal threshold: ₦5,000 NGN.
+                    Withdrawals are currently requested for the full available balance. Minimum payout: ₦5,000 NGN.
                   </p>
                 </div>
 
