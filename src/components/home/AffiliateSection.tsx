@@ -45,7 +45,7 @@ export const AffiliateSection: React.FC = () => {
               </h2>
 
               <p className="text-sm sm:text-base text-[#6B7280] leading-relaxed max-w-xl">
-                Approved affiliates can recommend eligible Nexovira marketplace products, courses, and digital tools to their network. Earn honest, performance-based commissions on qualifying activity with real-time conversion tracking.
+                Approved affiliates can recommend eligible Nexovira marketplace products, courses, and digital tools to their network. Earn performance-based commissions on qualifying transactions, with referral activity and verified conversions recorded.
               </p>
 
               {/* Verified Checklist */}
