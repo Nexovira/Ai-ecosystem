@@ -26,6 +26,7 @@ export const AffiliateProfilePage: React.FC = () => {
   const [audienceDescription, setAudienceDescription] = useState(profile?.audienceDescription || '');
   const [isSaving, setIsSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user && !isLoading) {
@@ -48,14 +49,28 @@ export const AffiliateProfilePage: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMessage(null);
+    setErrorMessage(null);
     setIsSaving(true);
 
     try {
-      // Affiliates can update contact and channels; server prevents tampering with rate/status/balance
-      setSuccessMessage('Profile information updated successfully.');
+      const res = await fetch('/api/affiliates/me/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          promotionChannels: platformLinks.split(',').map((value) => value.trim()).filter(Boolean),
+          audienceDescription: audienceDescription.trim(),
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || payload.success !== true) {
+        throw new Error(payload.error || 'Your profile could not be saved. Please try again.');
+      }
+      await refreshAffiliateState();
+      setSuccessMessage('Profile information saved successfully.');
       setTimeout(() => setSuccessMessage(null), 3500);
     } catch (err) {
-      console.warn('Profile save warning:', err);
+      setErrorMessage(err instanceof Error ? err.message : 'Your profile could not be saved.');
     } finally {
       setIsSaving(false);
     }
@@ -120,6 +135,12 @@ export const AffiliateProfilePage: React.FC = () => {
             <p className="text-[10px] text-[#CCD2D9]/70 mt-1">Server-calculated per offer</p>
           </div>
         </div>
+
+        {errorMessage && (
+          <div role="alert" className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-sm text-red-200">
+            {errorMessage}
+          </div>
+        )}
 
         {successMessage && (
           <div className="p-4 rounded-xl bg-[#01213D]/60 border border-[#08E6F9]/40 flex items-center gap-3">
