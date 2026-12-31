@@ -58,7 +58,7 @@ export const CourseDirectoryPage: React.FC = () => {
             ACADEMY COURSES &amp; TRACKS
           </h1>
           <p className="mt-2 text-base text-[#CCD2D9] max-w-3xl">
-            Choose from comprehensive, industry-designed technology curricula. Complete with 100% tuition scholarship
+            Explore the courses currently published by Nexovira Academy. Review each course's requirements, instructor information and application details before applying.
             coverage for admitted students.
           </p>
         </div>
