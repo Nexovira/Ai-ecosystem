@@ -32,7 +32,7 @@ export const ServicesLandingPage: React.FC = () => {
     {
       step: '02',
       title: 'Nexovira Review',
-      desc: 'Nexovira technical managers evaluate your requirements and scope architecture.',
+      desc: 'Nexovira reviews the submitted project requirements and scope.',
       badge: 'NEXOVIRA',
     },
     {
@@ -74,7 +74,7 @@ export const ServicesLandingPage: React.FC = () => {
     {
       icon: Layers,
       title: 'Full Lifecycle Oversight',
-      desc: 'Nexovira operations supervise scope fidelity, code quality standards, and milestone delivery from start to completion.',
+      desc: 'Project updates and agreed milestones can be followed through the platform where those features are enabled.',
     },
   ];
 
@@ -130,7 +130,7 @@ export const ServicesLandingPage: React.FC = () => {
             <div className="pt-6 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-[#CCD2D9]">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#08E6F9]" />
-                <span>Rigorous Technical Vetting</span>
+                <span>Public Profile Review</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#08E6F9]" />
@@ -339,13 +339,7 @@ export const ServicesLandingPage: React.FC = () => {
                 </div>
 
                 <div className="pt-4 border-t border-[#0682F4]/20 flex items-center justify-between">
-                  <div className="flex items-center gap-1 text-xs text-amber-400">
-                    <Star className="w-3.5 h-3.5 fill-current" />
-                    <span className="font-bold">{expert.rating > 0 ? expert.rating.toFixed(1) : 'Not yet rated'}</span>
-                    <span className="text-[#CCD2D9] text-[10px]">
-                      ({expert.completedProjectsCount || 0} completed projects)
-                    </span>
-                  </div>
+                  <div className="text-[11px] text-[#CCD2D9]">{expert.rating > 0 ? `${expert.rating.toFixed(1)} rating` : "No rating listed"}{expert.completedProjectsCount > 0 ? ` · ${expert.completedProjectsCount} completed projects` : ""}</div>
 
                   <div className="flex items-center gap-2">
                     <button
