@@ -430,26 +430,41 @@ class AffiliateService {
     return null;
   }
 
-  public saveOffer(offerData: Partial<EligibleOffer>, userRole: string): EligibleOffer {
+  public async saveOffer(offerData: Partial<EligibleOffer>, userRole: string): Promise<EligibleOffer> {
+    await this.initialize();
     if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
 
     const offerId = offerData.offerId || `off-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const existing = this.offers.get(offerId);
+    const targetId = String(offerData.targetId || existing?.targetId || '').trim();
+    const targetTitle = String(offerData.targetTitle || existing?.targetTitle || '').trim();
+    const targetSlug = String(offerData.targetSlug || existing?.targetSlug || '').trim().replace(/^\/+|\/+$/g, '');
+    const commissionType = offerData.commissionType || existing?.commissionType || 'PERCENTAGE';
+    const commissionValue = offerData.commissionValue ?? existing?.commissionValue ?? 10;
+    const commissionEnabled = offerData.commissionEnabled ?? existing?.commissionEnabled ?? true;
+
+    if (!targetId || !targetTitle || !targetSlug) throw new Error('Offer target ID, title, and URL slug are required.');
+    if (!Number.isFinite(commissionValue) || commissionValue < 0 || (commissionEnabled && commissionValue <= 0)) {
+      throw new Error('Enter a valid positive commission value for an enabled offer.');
+    }
+    if (commissionType === 'PERCENTAGE' && commissionValue > 100) {
+      throw new Error('Percentage commission cannot exceed 100%.');
+    }
 
     const updated: EligibleOffer = {
       offerId,
       offerType: offerData.offerType || existing?.offerType || 'MARKETPLACE_PRODUCT',
-      targetId: offerData.targetId || existing?.targetId || '',
-      targetTitle: offerData.targetTitle || existing?.targetTitle || 'Untitled Offer',
-      targetSlug: offerData.targetSlug || existing?.targetSlug || '',
+      targetId,
+      targetTitle,
+      targetSlug,
       targetImage: offerData.targetImage || existing?.targetImage,
       targetCategory: offerData.targetCategory || existing?.targetCategory,
       targetPrice: offerData.targetPrice ?? existing?.targetPrice ?? 0,
-      commissionEnabled: offerData.commissionEnabled ?? existing?.commissionEnabled ?? true,
-      commissionType: offerData.commissionType || existing?.commissionType || 'PERCENTAGE',
-      commissionValue: offerData.commissionValue ?? existing?.commissionValue ?? 10,
+      commissionEnabled,
+      commissionType,
+      commissionValue,
       currency: 'NGN',
       minPayoutConditions: offerData.minPayoutConditions || existing?.minPayoutConditions,
       status: offerData.status || existing?.status || 'ACTIVE',
@@ -457,48 +472,43 @@ class AffiliateService {
       updatedAt: new Date().toISOString(),
     };
 
+    if (!db) throw new Error('Affiliate offer storage is unavailable.');
+    await setDoc(doc(db, 'eligibleOffers', offerId), updated, { merge: true });
     this.offers.set(offerId, updated);
-    if (db) {
-      setDoc(doc(db, 'eligibleOffers', offerId), updated, { merge: true }).catch(() => null);
-    }
     return updated;
   }
 
-  public deleteOffer(
+  public async deleteOffer(
     offerId: string,
     userRole: string
-  ): { success: boolean; mode: 'DELETED' | 'DEACTIVATED'; message: string } {
+  ): Promise<{ success: boolean; mode: 'DEACTIVATED'; message: string }> {
+    await this.initialize();
     if (!['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(userRole)) {
       throw new Error('Forbidden: Management access required.');
     }
 
     const offer = this.offers.get(offerId);
-    if (!offer) {
-      throw new Error(`Offer not found: ${offerId}`);
-    }
+    if (!offer) throw new Error(`Offer not found: ${offerId}`);
 
-    // Dependency check: If any commission records exist for this offer target, safely deactivate to preserve financial lineage
-    const hasCommissions = Array.from(this.commissions.values()).some((c) => c.sourceId === offer.targetId);
-    if (hasCommissions) {
-      offer.status = 'PAUSED';
-      offer.commissionEnabled = false;
-      offer.updatedAt = new Date().toISOString();
-      this.offers.set(offerId, offer);
-      if (db) {
-        setDoc(doc(db, 'eligibleOffers', offerId), { status: 'PAUSED', commissionEnabled: false, updatedAt: offer.updatedAt }, { merge: true }).catch(() => null);
-      }
-      return {
-        success: true,
-        mode: 'DEACTIVATED',
-        message: 'Offer deactivated to protect existing referral commission lineage.',
-      };
-    }
-
-    this.offers.delete(offerId);
-    if (db) {
-      deleteDoc(doc(db, 'eligibleOffers', offerId)).catch(() => null);
-    }
-    return { success: true, mode: 'DELETED', message: 'Offer permanently deleted.' };
+    // Keep offer history intact so existing referral and commission records remain auditable.
+    const paused: EligibleOffer = {
+      ...offer,
+      status: 'PAUSED',
+      commissionEnabled: false,
+      updatedAt: new Date().toISOString(),
+    };
+    if (!db) throw new Error('Affiliate offer storage is unavailable.');
+    await updateDoc(doc(db, 'eligibleOffers', offerId), {
+      status: paused.status,
+      commissionEnabled: false,
+      updatedAt: paused.updatedAt,
+    });
+    this.offers.set(offerId, paused);
+    return {
+      success: true,
+      mode: 'DEACTIVATED',
+      message: 'Offer paused. Historical referral and commission records have been preserved.',
+    };
   }
 
   public generateReferralLink(
