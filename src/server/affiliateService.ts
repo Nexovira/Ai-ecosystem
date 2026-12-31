@@ -861,21 +861,15 @@ class AffiliateService {
       }
     }
 
-    // Determine course commission
+    // Academy commissions require an active offer configured by management.
     const offer = this.getOfferByTarget(params.courseId);
-    let commissionAmount = 900; // default 20% of ₦4,500
-    let commissionRate = 20;
-    let commissionType: 'PERCENTAGE' | 'FIXED_AMOUNT' = 'PERCENTAGE';
-
-    if (offer && offer.commissionEnabled) {
-      commissionType = offer.commissionType;
-      commissionRate = offer.commissionValue;
-      if (offer.commissionType === 'PERCENTAGE') {
-        commissionAmount = Math.round((params.amount * offer.commissionValue) / 100);
-      } else {
-        commissionAmount = offer.commissionValue;
-      }
-    }
+    if (!offer || !offer.commissionEnabled || offer.status !== 'ACTIVE') return null;
+    const commissionType: 'PERCENTAGE' | 'FIXED_AMOUNT' = offer.commissionType;
+    const commissionRate = offer.commissionValue;
+    const commissionAmount = offer.commissionType === 'PERCENTAGE'
+      ? Math.round((params.amount * offer.commissionValue) / 100)
+      : offer.commissionValue;
+    if (!Number.isFinite(commissionAmount) || commissionAmount <= 0) return null;
 
     const commissionId = `comm-aca-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const commission: CommissionRecord = {
