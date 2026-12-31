@@ -172,7 +172,7 @@ export const ExpertProfilePage: React.FC<ExpertProfilePageProps> = ({ slugOrId }
             <div className="bg-[#011B33] border border-[#0682F4]/20 rounded-2xl p-6 sm:p-8 space-y-5">
               <h2 className="text-lg font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-[#08E6F9]" />
-                <span>Verified Portfolio Case Studies</span>
+                <span>Portfolio & Work Samples</span>
               </h2>
 
               {expert.portfolioLinks.length === 0 ? (
