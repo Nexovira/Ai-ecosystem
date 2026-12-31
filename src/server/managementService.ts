@@ -128,6 +128,7 @@ export class ManagementService {
       getDocs(collection(db, 'scholarshipApplications')),
       getDocs(collection(db, 'experts')),
       getDocs(collection(db, 'projectRequests')),
+      getDocs(collection(db, 'sellers')),
     ]);
 
     await affiliateService.initialize();
@@ -180,8 +181,8 @@ export class ManagementService {
         totalProducts: catalogProducts.length,
         activeProducts,
         pendingProducts,
-        totalSellers: 0,
-        verifiedSellers: 0,
+        totalSellers: sellers.length,
+        verifiedSellers: sellers.filter((seller) => seller.verificationStatus === 'VERIFIED').length,
       },
       orders: {
         totalOrders: orders.length,
