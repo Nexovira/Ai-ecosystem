@@ -39,68 +39,6 @@ class AffiliateService {
 
   constructor() {}
 
-  private seedInitialOffers() {
-    const initialOffers: EligibleOffer[] = [
-      {
-        offerId: 'off-ebk-1',
-        offerType: 'DIGITAL_PRODUCT',
-        targetId: 'nexo-ebook-ai-driven-blueprint',
-        targetTitle: 'The AI-Driven Business Blueprint',
-        targetSlug: 'the-ai-driven-business-blueprint',
-        targetImage: 'https://res.cloudinary.com/wvhlx8ym/image/upload/v1793810440/AI-Driven_Business_Blueprint.png',
-        targetCategory: 'Digital Products & Ebooks',
-        targetPrice: 7000,
-        commissionEnabled: true,
-        commissionType: 'PERCENTAGE',
-        commissionValue: 20, // 20% commission (₦1,400 NGN)
-        currency: 'NGN',
-        minPayoutConditions: 'Paid upon confirmed digital purchase',
-        status: 'ACTIVE',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        offerId: 'off-ebk-2',
-        offerType: 'DIGITAL_PRODUCT',
-        targetId: 'nexo-ebook-build-website-free-phone',
-        targetTitle: 'Build A Website For Free From Your Phone',
-        targetSlug: 'build-a-website-for-free-from-your-phone',
-        targetImage: 'https://res.cloudinary.com/wvhlx8ym/image/upload/v1793810092/website_cover.png',
-        targetCategory: 'Digital Products & Ebooks',
-        targetPrice: 7000,
-        commissionEnabled: true,
-        commissionType: 'PERCENTAGE',
-        commissionValue: 20, // 20% commission (₦1,400 NGN)
-        currency: 'NGN',
-        minPayoutConditions: 'Paid upon confirmed digital purchase',
-        status: 'ACTIVE',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        offerId: 'off-aca-1',
-        offerType: 'ACADEMY_COURSE',
-        targetId: 'crs-ui-ux-design-systems',
-        targetTitle: 'Enterprise UI/UX Design & Multi-Platform Systems',
-        targetSlug: 'ui-ux-design-systems',
-        targetImage: 'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?q=80&w=800&auto=format&fit=crop',
-        targetCategory: 'UI/UX Design',
-        targetPrice: 4500,
-        commissionEnabled: true,
-        commissionType: 'PERCENTAGE',
-        commissionValue: 20, // 20% commission (₦900 NGN)
-        currency: 'NGN',
-        status: 'ACTIVE',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    ];
-
-    for (const off of initialOffers) {
-      this.offers.set(off.offerId, off);
-    }
-  }
-
   public async initialize(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;
