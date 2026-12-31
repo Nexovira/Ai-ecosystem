@@ -7,6 +7,9 @@ import {
   ArrowRight,
   Clock,
   Layers,
+  Zap,
+  Users,
+  Compass,
 } from 'lucide-react';
 
 export const AcademyLandingPage: React.FC = () => {
@@ -75,6 +78,12 @@ export const AcademyLandingPage: React.FC = () => {
               {[1, 2, 3].map((i) => (
                 <div key={i} className="animate-pulse bg-[#01213D] border border-[#0682F4]/20 rounded-2xl h-96" />
               ))}
+            </div>
+          ) : displayCourses.length === 0 ? (
+            <div className="rounded-2xl border border-[#0682F4]/20 bg-[#01213D] p-10 text-center">
+              <GraduationCap className="w-10 h-10 text-[#08E6F9] mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-white mb-2">No published courses yet</h3>
+              <p className="text-sm text-[#CCD2D9]">Please check back when Nexovira Academy publishes its next course.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
