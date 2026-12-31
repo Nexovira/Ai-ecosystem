@@ -1,6 +1,6 @@
 export type CourseStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 
-export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels';
+export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels' | 'Not specified';
 
 export interface CourseCategory {
   id: string;
