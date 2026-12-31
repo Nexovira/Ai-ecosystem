@@ -22,7 +22,7 @@ export const AffiliateProfilePage: React.FC = () => {
   const { affiliateStatus, profile, refreshAffiliateState, isLoading } = useAffiliate();
 
   const [phone, setPhone] = useState(profile?.phone || '');
-  const [platformLinks, setPlatformLinks] = useState(profile?.promotionChannels?.join(', ') || '');
+  const [platformLinks, setPlatformLinks] = useState(profile?.platformLinks || profile?.promotionChannels?.join(', ') || '');
   const [audienceDescription, setAudienceDescription] = useState(profile?.audienceDescription || '');
   const [isSaving, setIsSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export const AffiliateProfilePage: React.FC = () => {
 
     if (profile) {
       setPhone(profile.phone || '');
-      setPlatformLinks(profile.promotionChannels?.join(', ') || '');
+      setPlatformLinks(profile.platformLinks || profile.promotionChannels?.join(', ') || '');
       setAudienceDescription(profile.audienceDescription || '');
     }
   }, [user, affiliateStatus, profile, isLoading, navigate]);
@@ -58,7 +58,7 @@ export const AffiliateProfilePage: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: phone.trim(),
-          promotionChannels: platformLinks.split(',').map((value) => value.trim()).filter(Boolean),
+          platformLinks: platformLinks.trim(),
           audienceDescription: audienceDescription.trim(),
         }),
       });
