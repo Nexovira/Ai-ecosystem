@@ -1310,122 +1310,39 @@ class AffiliateService {
       this.bankVerificationAttempts.set(clientId, { count: 1, windowStart: now });
     }
 
-    // Safe development test account resolution for testing and demo flows
-    const isTestNuban = cleanAccount === '0000000000' || cleanAccount === '1234567890';
-    if (isTestNuban) {
-      const demoBanks: Record<string, string> = {
-        '044': 'Access Bank',
-        '058': 'Guaranty Trust Bank (GTBank)',
-        '011': 'First Bank of Nigeria',
-        '033': 'United Bank for Africa (UBA)',
-        '057': 'Zenith Bank',
-        '035': 'Wema Bank',
-        '035A': 'ALAT by Wema',
-        '070': 'Fidelity Bank',
-        '214': 'First City Monument Bank (FCMB)',
-        '076': 'Polaris Bank',
-        '082': 'Keystone Bank',
-        '050': 'Ecobank Nigeria',
-        '032': 'Union Bank of Nigeria',
-        '068': 'Standard Chartered Bank',
-        '221': 'Stanbic IBTC Bank',
-        '232': 'Sterling Bank',
-        '100': 'Suntrust Bank',
-        '090267': 'Kuda Microfinance Bank',
-        '090405': 'Moniepoint MFB',
-        '090110': 'VFD Microfinance Bank',
-        '100004': 'OPay Digital Services',
-        '090551': 'FairMoney Microfinance Bank',
-        '090549': 'PalmPay',
-        '101': 'Providus Bank',
-        '301': 'Jaiz Bank',
-        '302': 'Taj Bank',
-      };
-      const bankName = demoBanks[cleanBankCode] || 'Commercial Bank';
-      return {
-        success: true,
-        accountName: `TEST ACCOUNT (${bankName.toUpperCase()})`,
-        accountNumber: cleanAccount,
-        bankCode: cleanBankCode,
-        isLive: false,
-      };
-    }
-
     const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
     const isSecretLive = Boolean(
       paystackSecret &&
       !paystackSecret.includes('sandbox') &&
       !paystackSecret.includes('placeholder')
     );
-
-    if (isSecretLive) {
-      try {
-        const res = await fetch(
-          `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(cleanAccount)}&bank_code=${encodeURIComponent(cleanBankCode)}`,
-          {
-            headers: {
-              Authorization: `Bearer ${paystackSecret}`,
-            },
-          }
-        );
-        const data = await res.json();
-        if (data.status && data.data?.account_name) {
-          return {
-            success: true,
-            accountName: data.data.account_name,
-            accountNumber: data.data.account_number || cleanAccount,
-            bankCode: cleanBankCode,
-            isLive: true,
-          };
-        } else {
-          return {
-            success: false,
-            error: data.message || 'Could not resolve bank account details. Please verify your 10-digit account number and bank.',
-          };
-        }
-      } catch (err) {
-        console.warn('Paystack resolve network error:', err);
-      }
+    if (!isSecretLive) {
+      return { success: false, error: 'Live Paystack bank verification is not configured. No bank account has been verified.' };
     }
 
-    // Clean development simulation with genuine bank names
-    const demoBanks: Record<string, string> = {
-      '044': 'Access Bank',
-      '058': 'Guaranty Trust Bank (GTBank)',
-      '011': 'First Bank of Nigeria',
-      '033': 'United Bank for Africa (UBA)',
-      '057': 'Zenith Bank',
-      '035': 'Wema Bank',
-      '035A': 'ALAT by Wema',
-      '070': 'Fidelity Bank',
-      '214': 'First City Monument Bank (FCMB)',
-      '076': 'Polaris Bank',
-      '082': 'Keystone Bank',
-      '050': 'Ecobank Nigeria',
-      '032': 'Union Bank of Nigeria',
-      '068': 'Standard Chartered Bank',
-      '221': 'Stanbic IBTC Bank',
-      '232': 'Sterling Bank',
-      '100': 'Suntrust Bank',
-      '090267': 'Kuda Microfinance Bank',
-      '090405': 'Moniepoint MFB',
-      '090110': 'VFD Microfinance Bank',
-      '100004': 'OPay Digital Services',
-      '090551': 'FairMoney Microfinance Bank',
-      '090549': 'PalmPay',
-      '101': 'Providus Bank',
-      '301': 'Jaiz Bank',
-      '302': 'Taj Bank',
-    };
-
-    const bankName = demoBanks[cleanBankCode] || 'Commercial Bank';
-    return {
-      success: true,
-      accountName: `NEXOVIRA VERIFIED PARTNER (${bankName.toUpperCase()})`,
-      accountNumber: cleanAccount,
-      bankCode: cleanBankCode,
-      isLive: false,
-    };
+    try {
+      const res = await fetch(
+        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(cleanAccount)}&bank_code=${encodeURIComponent(cleanBankCode)}`,
+        { headers: { Authorization: `Bearer ${paystackSecret}` } }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.status || !data.data?.account_name) {
+        return {
+          success: false,
+          error: data.message || 'Could not verify this bank account. Check the account number and bank.',
+        };
+      }
+      return {
+        success: true,
+        accountName: data.data.account_name,
+        accountNumber: data.data.account_number || cleanAccount,
+        bankCode: cleanBankCode,
+        isLive: true,
+      };
+    } catch (err) {
+      console.error('Paystack bank verification request failed:', err);
+      return { success: false, error: 'Paystack bank verification is temporarily unavailable. Please try again.' };
+    }
   }
 
   public async updatePayoutProfile(
